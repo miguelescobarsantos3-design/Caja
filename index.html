@@ -1522,6 +1522,7 @@ function _falloFB(codigo, detalle) {
     codigo: codigo, detalle: detalle || '', cuando: new Date().toLocaleString('es-MX')
   };
   console.warn('⛔ guardarEnFirebase falló:', codigo, detalle || '');
+  try { if(typeof cajaRevisarAvisoNube === 'function') setTimeout(cajaRevisarAvisoNube, 0); } catch(e) {}
   return false;
 }
 
@@ -1676,6 +1677,9 @@ async function guardarEnFirebase() {
     if(typeof actualizarIndicadorSync === 'function') actualizarIndicadorSync('guardado');
 
     // Éxito: limpiar cooldowns y flag de pendiente
+    try { localStorage.setItem('caja_fb_ok_ts', String(datos.ts)); } catch(e) {}
+    window.__ultimoFalloFirebase = null;
+    if(typeof cajaRevisarAvisoNube === 'function') cajaRevisarAvisoNube();
     window.__hwmBloqueadoHasta = 0;
     window.__fbCuotaHasta = 0;
     window.__fbDirty = false;
@@ -17758,4 +17762,59 @@ function _actualizarTablaPreview() {
   </div>
 </div>
 
+<script>
+// ═══════════════════════════════════════════════════════
+// AVISO ROJO: LA NUBE NO ESTÁ GUARDANDO
+// Solo en el equipo MAESTRO. Aparece si hay un error grave al subir, o si
+// hay cambios locales que llevan más de 2 horas sin llegar a la nube.
+// ═══════════════════════════════════════════════════════
+(function(){
+  var GRAVES = ['ERROR_FIRESTORE', 'BLOQUEO_HWM', 'BLOQUEO_HWM_ESPERA', 'CUOTA_AGOTADA'];
+  var LIMITE_MS = 2 * 60 * 60 * 1000;
+  function fecha(ts){ return ts ? new Date(ts).toLocaleString('es-MX', {day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit'}) : 'nunca'; }
+  function esc(t){ return String(t||'').replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+  function banner(){
+    var b = document.getElementById('aviso-nube');
+    if(b) return b;
+    b = document.createElement('div');
+    b.id = 'aviso-nube';
+    b.style.cssText = 'display:none;position:fixed;left:0;right:0;bottom:0;z-index:9997;background:#b91c1c;color:#fff;padding:10px 14px;gap:10px;align-items:center;flex-wrap:wrap;box-shadow:0 -2px 12px rgba(0,0,0,.35);font-size:13px;';
+    b.innerHTML = '<span style="font-size:18px;">⚠️</span>'
+      + '<div style="flex:1;min-width:220px;"><strong id="aviso-nube-titulo">La nube no está guardando</strong><div id="aviso-nube-det" style="font-size:12px;opacity:.9;margin-top:2px;"></div></div>'
+      + '<button id="aviso-nube-reint" style="background:#fff;color:#b91c1c;border:none;padding:7px 14px;border-radius:7px;font-weight:700;cursor:pointer;">Reintentar</button>'
+      + '<button id="aviso-nube-diag" style="background:transparent;color:#fff;border:1px solid #fff;padding:7px 12px;border-radius:7px;font-weight:600;cursor:pointer;">Ver detalle</button>';
+    document.body.appendChild(b);
+    b.querySelector('#aviso-nube-reint').onclick = function(){
+      this.textContent = 'Subiendo...';
+      var btn = this;
+      Promise.resolve(typeof guardarEnFirebase === 'function' ? guardarEnFirebase() : false)
+        .then(function(ok){ btn.textContent = 'Reintentar'; cajaRevisarAvisoNube(); if(ok && typeof toast === 'function') toast('✅ Nube al día'); });
+    };
+    b.querySelector('#aviso-nube-diag').onclick = function(){ if(typeof diagnosticoSync === 'function') diagnosticoSync(); };
+    return b;
+  }
+  window.cajaRevisarAvisoNube = function(){
+    if(!document.body) return;
+    var b = banner();
+    var maestro = typeof cajaPuedeGuardarFirebase === 'function' && cajaPuedeGuardarFirebase();
+    if(!maestro) { b.style.display = 'none'; return; }
+    var okTs = parseInt(localStorage.getItem('caja_fb_ok_ts') || '0', 10) || 0;
+    if(!okTs) { okTs = Date.now(); try { localStorage.setItem('caja_fb_ok_ts', String(okTs)); } catch(e) {} }
+    var localTs = typeof cajaTsLocal === 'function' ? cajaTsLocal() : 0;
+    var f = window.__ultimoFalloFirebase;
+    var grave = f && GRAVES.indexOf(f.codigo) !== -1;
+    var pendienteViejo = localTs > okTs && (Date.now() - okTs) > LIMITE_MS;
+    if(!grave && !pendienteViejo) { b.style.display = 'none'; return; }
+    var horas = Math.floor((Date.now() - okTs) / 3600000);
+    document.getElementById('aviso-nube-titulo').textContent = 'La nube no está guardando'
+      + (horas >= 1 ? ' (hace ' + (horas >= 48 ? Math.floor(horas/24) + ' días' : horas + ' h') + ')' : '');
+    document.getElementById('aviso-nube-det').innerHTML = 'Último guardado bueno: <strong>' + fecha(okTs) + '</strong>'
+      + (f ? ' · Motivo: ' + esc(f.codigo) + (f.detalle ? ' — ' + esc(String(f.detalle).slice(0, 140)) : '') : '')
+      + ' · Lo capturado está solo en esta PC: descarga un respaldo.';
+    b.style.display = 'flex';
+  };
+  setTimeout(window.cajaRevisarAvisoNube, 5000);
+  setInterval(window.cajaRevisarAvisoNube, 5 * 60 * 1000);
+})();
+</script>
 </body></html>
