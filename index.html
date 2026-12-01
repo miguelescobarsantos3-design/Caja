@@ -8066,6 +8066,22 @@ function mostrarReciboPrestamo(socio, monto, fecha, concepto, pendiente, interes
 
 function cerrarRecibo() { document.getElementById('recibo-overlay').classList.remove('open'); }
 
+// Turnos que un participante debe pagar: todos los festejados menos su propio cumpleaños
+function _cumpleTurnosAPagar(nombre, totalGuardado) {
+  var m = DB.cumpleMatrix;
+  var fest = (m && m.festejados) ? m.festejados : null;
+  if(fest && fest.length) {
+    var pm = m.participantes ? m.participantes.find(function(p){ return p.nombre===nombre; }) : null;
+    var nom = String(nombre||'').toUpperCase().trim();
+    var propio = fest.some(function(f){
+      return (pm && pm.aportes && pm.aportes[f.nombre]==='propio') || String(f.nombre||'').toUpperCase().trim()===nom;
+    });
+    return propio ? fest.length-1 : fest.length;
+  }
+  var t = totalGuardado || 32;
+  return t > 1 ? t-1 : t;
+}
+
 function mostrarReciboCumple(folio, aportante, monto, fecha, notas, festejados, turnosPagados, totalFestejados) {
   reciboActual = {tipo:'cumple', socio:aportante, monto:monto, fecha:fecha,
     concepto:'Tanda cumpleaños — '+(festejados||[]).join(', '),
@@ -8094,7 +8110,9 @@ function mostrarReciboCumple(folio, aportante, monto, fecha, notas, festejados, 
   document.getElementById('recibo-fecha').textContent = fecha;
   document.getElementById('recibo-concepto').textContent = (festejados||[]).length+' turno'+(festejados.length!==1?'s':'')+' × $100';
 
-  // Progreso: lleva X de 31
+  // Progreso: lleva X de 31 (el participante no paga su propio cumpleaños)
+  totalFestejados = _cumpleTurnosAPagar(aportante, totalFestejados);
+  if(turnosPagados > totalFestejados) turnosPagados = totalFestejados;
   document.getElementById('recibo-saldo-label').textContent = 'Lleva '+turnosPagados+' de '+totalFestejados+' turnos pagados';
   var saldoEl = document.getElementById('recibo-saldo');
   saldoEl.textContent = '$'+fmt(turnosPagados*100)+' acumulado';
@@ -10180,7 +10198,7 @@ function verReciboAnterior(folio) {
       var pm = DB.cumpleMatrix && DB.cumpleMatrix.participantes ? DB.cumpleMatrix.participantes.find(function(p){ return p.nombre===r.socio; }) : null;
       if(pm && pm.aportes) {
         turnosP = 0;
-        (DB.cumpleMatrix.festejados||[]).forEach(function(f){ var v=pm.aportes[f.nombre]; if(v>0||v==='propio') turnosP++; });
+        (DB.cumpleMatrix.festejados||[]).forEach(function(f){ var v=pm.aportes[f.nombre]; if(v!=='propio'&&v>0) turnosP++; });
       }
     }
     mostrarReciboCumple(r.folio, r.socio, r.monto, r.fecha, r.notas, r.festejados||[], turnosP, totalF);
