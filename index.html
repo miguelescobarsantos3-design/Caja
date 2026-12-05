@@ -7873,7 +7873,7 @@ function procesarRetiro() {
   document.getElementById('recibo-monto').textContent       = '$' + fmt(monto);
   document.getElementById('recibo-fecha').textContent       = new Date(fecha+'T12:00:00').toLocaleDateString('es-MX',{day:'2-digit',month:'short',year:'numeric'});
   document.getElementById('recibo-concepto').textContent    = motivo||'Retiro de ahorro';
-  document.getElementById('recibo-saldo-label').textContent = 'Ahorro restante';
+  document.getElementById('recibo-saldo').parentElement.style.display=''; document.getElementById('recibo-saldo-label').textContent = 'Ahorro restante';
   const sel = document.getElementById('recibo-saldo');
   sel.textContent = '$' + fmt(s.ahorro);
   sel.style.color = s.ahorro <= 0 ? 'var(--rojo)' : 'var(--naranja)';
@@ -7968,7 +7968,7 @@ function mostrarRecibo(tipo, socio, monto, fecha, concepto, saldo, notas) {
 
   if(tipo === 'ahorro') {
     // AHORRO: mostrar total ahorrado, ocultar saldo anterior y total a liquidar
-    document.getElementById('recibo-saldo-label').textContent = 'Total ahorrado';
+    document.getElementById('recibo-saldo').parentElement.style.display=''; document.getElementById('recibo-saldo-label').textContent = 'Total ahorrado';
     const saldoEl = document.getElementById('recibo-saldo');
     saldoEl.textContent = `$${fmt(saldo)}`;
     saldoEl.style.color = 'var(--verde)';
@@ -7978,12 +7978,12 @@ function mostrarRecibo(tipo, socio, monto, fecha, concepto, saldo, notas) {
     const rowDeuda = document.getElementById('recibo-row-total-deuda');
     if(rowDeuda) rowDeuda.style.display = 'none';
   } else if(tipo === 'prestamo') {
-    document.getElementById('recibo-saldo-label').textContent = 'Saldo pendiente';
+    document.getElementById('recibo-saldo').parentElement.style.display=''; document.getElementById('recibo-saldo-label').textContent = 'Saldo pendiente';
     const saldoEl = document.getElementById('recibo-saldo');
     saldoEl.textContent = `$${fmt(saldo)}`;
     saldoEl.style.color = 'var(--naranja)';
   } else {
-    document.getElementById('recibo-saldo-label').textContent = 'Monto';
+    document.getElementById('recibo-saldo').parentElement.style.display=''; document.getElementById('recibo-saldo-label').textContent = 'Monto';
     const saldoEl = document.getElementById('recibo-saldo');
     saldoEl.textContent = `$${fmt(monto)}`;
     saldoEl.style.color = 'var(--amarillo)';
@@ -8042,13 +8042,13 @@ function mostrarReciboPrestamo(socio, monto, fecha, concepto, pendiente, interes
 
   // Total
   if(estado === 'liquidado') {
-    document.getElementById('recibo-saldo-label').textContent = 'Préstamo liquidado ✓';
+    document.getElementById('recibo-saldo').parentElement.style.display=''; document.getElementById('recibo-saldo-label').textContent = 'Préstamo liquidado ✓';
     const sel = document.getElementById('recibo-saldo');
     sel.textContent = '$0';
     sel.style.color = 'var(--verde)';
     document.getElementById('recibo-row-total-deuda').style.display = 'none';
   } else {
-    document.getElementById('recibo-saldo-label').textContent = 'Saldo pendiente';
+    document.getElementById('recibo-saldo').parentElement.style.display=''; document.getElementById('recibo-saldo-label').textContent = 'Saldo pendiente';
     const sel = document.getElementById('recibo-saldo');
     sel.textContent = `$${fmt(pendiente)}`;
     sel.style.color = 'var(--naranja)';
@@ -8113,7 +8113,7 @@ function mostrarReciboCumple(folio, aportante, monto, fecha, notas, festejados, 
   // Progreso: lleva X de 31 (el participante no paga su propio cumpleaños)
   totalFestejados = _cumpleTurnosAPagar(aportante, totalFestejados);
   if(turnosPagados > totalFestejados) turnosPagados = totalFestejados;
-  document.getElementById('recibo-saldo-label').textContent = 'Lleva '+turnosPagados+' de '+totalFestejados+' turnos pagados';
+  document.getElementById('recibo-saldo').parentElement.style.display=''; document.getElementById('recibo-saldo-label').textContent = 'Lleva '+turnosPagados+' de '+totalFestejados+' turnos pagados';
   var saldoEl = document.getElementById('recibo-saldo');
   saldoEl.textContent = '$'+fmt(turnosPagados*100)+' acumulado';
   saldoEl.style.color = '#7c3aed';
@@ -10256,11 +10256,13 @@ function verReciboAnterior(folio) {
 
   // Total
   const saldoEl = document.getElementById('recibo-saldo');
-  document.getElementById('recibo-saldo-label').textContent = saldoLabels[r.tipo] || 'Saldo';
+  document.getElementById('recibo-saldo').parentElement.style.display=''; document.getElementById('recibo-saldo-label').textContent = saldoLabels[r.tipo] || 'Saldo';
   saldoEl.textContent = '$' + fmt(r.saldo);
   saldoEl.style.color = r.estado==='cancelado' ? 'var(--gris3)' :
     r.tipo==='ahorro' ? 'var(--verde)' : r.tipo==='prestamo' ? 'var(--naranja)' : 'var(--amarillo)';
   document.getElementById('recibo-row-total-deuda').style.display = 'none';
+  // Pago de utilidades: no mostrar el total disponible de la Caja al ahorrador
+  saldoEl.parentElement.style.display = (r.tipo==='pago_utilidad') ? 'none' : '';
 
   // Notas / motivo cancelación
   const rn = document.getElementById('recibo-row-notas');
@@ -12294,7 +12296,7 @@ function mostrarReciboFondo(f, persona, monto, fecha, tipoMov, folio, notas) {
     document.getElementById('recibo-concepto').textContent = f.nombre;
     var rowAnt = document.getElementById('recibo-row-saldo-ant');
     if(rowAnt) rowAnt.style.display = 'none';
-    document.getElementById('recibo-saldo-label').textContent = 'Fondo acumulado';
+    document.getElementById('recibo-saldo').parentElement.style.display=''; document.getElementById('recibo-saldo-label').textContent = 'Fondo acumulado';
     var sEl = document.getElementById('recibo-saldo');
     sEl.textContent = '$'+fmt(fondoSaldo(f));
     sEl.style.color = tipo.color;
@@ -16224,7 +16226,7 @@ window.mostrarReciboTanda = function(tipo, socio, monto, fecha, concepto, pagado
   var movLabelEl = document.getElementById('recibo-mov-label');
   if(movLabelEl) movLabelEl.textContent = tipo === 'tanda300' ? 'Aportación Tanda $300' : 'Aportación Tanda $1,000';
 
-  document.getElementById('recibo-saldo-label').textContent = 'Total aportado';
+  document.getElementById('recibo-saldo').parentElement.style.display=''; document.getElementById('recibo-saldo-label').textContent = 'Total aportado';
   var saldoEl = document.getElementById('recibo-saldo');
   saldoEl.textContent = '$'+fmt(pagadoTotal);
   saldoEl.style.color = 'var(--azul)';
@@ -16876,7 +16878,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261103-02')
+    navigator.serviceWorker.register('./sw.js?v=20261204-01')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
