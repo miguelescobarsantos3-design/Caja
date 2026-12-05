@@ -615,6 +615,10 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--v
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
   <script>
+  // Fecha AAAA-MM-DD en hora local (México), no en UTC
+  window.fechaLocal = function(d){ d = d || new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+  </script>
+  <script>
 function fixSocioIds() {
   if(!DB.prestamos) return;
   // Préstamos que no pertenecen a socios aunque tengan socioId asignado
@@ -1708,7 +1712,7 @@ async function guardarEnFirebase() {
 function descargarRespaldo() {
   try {
     const ahora = new Date();
-    const fecha = ahora.toISOString().slice(0,10);
+    const fecha = fechaLocal(ahora);
     const hora = ahora.toTimeString().slice(0,5).replace(':','-');
     const nombreArchivo = `caja-respaldo-${fecha}-${hora}.json`;
     const datos = {
@@ -6020,7 +6024,7 @@ function recibosSinMovimiento(desdeFecha) {
 // Fecha de hace N días en formato YYYY-MM-DD
 function _fechaHaceDias(n) {
   var d = new Date(); d.setDate(d.getDate() - n);
-  return d.toISOString().slice(0,10);
+  return fechaLocal(d);
 }
 
 // Lista los huérfanos sin modificar nada, para revisarlos antes de decidir
@@ -6784,9 +6788,9 @@ function cobrarTanda(tandaId, pos) {
   if(p.cobrado) { p.cobrado=false; renderTandas(); return; }
   // sin confirm — cobrar directo
   p.cobrado = true;
-  DB.movimientos.unshift({tipo:'tanda', socio:p.nombre, monto:t.monto, fecha:new Date().toISOString().slice(0,10), notas:`${t.nombre} turno ${pos}`});
+  DB.movimientos.unshift({tipo:'tanda', socio:p.nombre, monto:t.monto, fecha:fechaLocal(), notas:`${t.nombre} turno ${pos}`});
   renderTandas();
-  mostrarRecibo('tanda', p.nombre, t.monto, new Date().toISOString().slice(0,10), `Tanda turno ${pos}`, 0, '');
+  mostrarRecibo('tanda', p.nombre, t.monto, fechaLocal(), `Tanda turno ${pos}`, 0, '');
 }
 
 // ══════════════════════════════════════════════════
@@ -7473,7 +7477,7 @@ function guardarUtilidadesAhora() {
 
 function renderPagos() {
   volverStep1();
-  const hoy = new Date().toISOString().slice(0,10);
+  const hoy = fechaLocal();
   ['ah-fecha','pr-fecha','td-fecha'].forEach(id => {
     const el = document.getElementById(id);
     if(el) el.value = hoy;
@@ -7491,7 +7495,7 @@ function renderPagos() {
     });
     if(prevRt) selRt.value = prevRt;
   }
-  if(document.getElementById('rt-fecha')) document.getElementById('rt-fecha').value = new Date().toISOString().slice(0,10);
+  if(document.getElementById('rt-fecha')) document.getElementById('rt-fecha').value = fechaLocal();
 
   const selAh = document.getElementById('ah-socio');
   if(selAh) {
@@ -7843,7 +7847,7 @@ function procesarRetiro() {
   DB.recibos.unshift({
     folio:folioRt, tipo:'retiro', socio:s.nombre, monto, fecha,
     concepto:'Retiro de ahorro', saldo:s.ahorro, notas:motivo, estado:'vigente',
-    fechaEmision:new Date().toISOString().slice(0,10), motivoCancelacion:'',
+    fechaEmision:fechaLocal(), motivoCancelacion:'',
     _snapshot:{socioId:s.id, ahorro_antes:ahorroAntes}
   });
 
@@ -8003,7 +8007,7 @@ function mostrarReciboPrestamo(socio, monto, fecha, concepto, pendiente, interes
   const folio = nuevoFolio();
   reciboActual = {tipo:'prestamo', socio, monto, fecha, concepto, saldo:pendiente, notas, folio};
   DB.recibos.unshift({folio,tipo:'prestamo',socio,monto,fecha,concepto,saldo:pendiente,
-    notas,estado:'vigente',fechaEmision:new Date().toISOString().slice(0,10),
+    notas,estado:'vigente',fechaEmision:fechaLocal(),
     motivoCancelacion:'',_snapshot:capturaEstado('prestamo',socio,monto)});
 
   // Header
@@ -8196,7 +8200,7 @@ function abrirNuevoPrestamo() {
     });
     if(prev) sel.value = prev;
   }
-  const hoy = new Date().toISOString().slice(0,10);
+  const hoy = fechaLocal();
   document.getElementById('np-fecha').value = hoy;
   npTipo('socio');
   document.getElementById('modal-prestamo').classList.add('open');
@@ -8427,7 +8431,7 @@ function guardarTanda() {
   const dias = freq==='semanal'?7:freq==='quincenal'?15:30;
   const participantes = partsRaw.map((n,i)=>{
     const f = new Date(d); f.setDate(f.getDate()+i*dias);
-    return {pos:i+1, nombre:n.trim(), cobrado:false, fecha:f.toISOString().slice(0,10)};
+    return {pos:i+1, nombre:n.trim(), cobrado:false, fecha:fechaLocal(f)};
   });
   const newId = DB.tandas.length ? Math.max(...DB.tandas.map(t=>t.id||0))+1 : 1;
   DB.tandas.push({id:newId, nombre, monto, freq, participantes});
@@ -8872,7 +8876,7 @@ function mostrarRecibo(tipo, socio, monto, fecha, concepto, saldo, notas) {
     saldo,
     notas,
     estado: 'vigente',
-    fechaEmision: new Date().toISOString().slice(0,10),
+    fechaEmision: fechaLocal(),
     motivoCancelacion: '',
     // snapshot del estado para poder revertir
     _snapshot: capturaEstado(tipo, socio, monto)
@@ -10390,7 +10394,7 @@ function agregarParticipante() {
     pos: nuevaPos,
     nombre,
     cobrado: false,
-    fecha: fecha || new Date().toISOString().slice(0,10)
+    fecha: fecha || fechaLocal()
   });
   document.getElementById('et-nuevo-nombre').value = '';
   document.getElementById('et-nueva-fecha').value  = '';
@@ -11240,7 +11244,7 @@ function abrirAporteCumple(){
     });
   }
   var fechaEl = document.getElementById('ca-fecha');
-  if(fechaEl) fechaEl.value = new Date().toISOString().slice(0,10);
+  if(fechaEl) fechaEl.value = fechaLocal();
   var notasEl = document.getElementById('ca-notas');
   if(notasEl) notasEl.value = '';
   var info = document.getElementById('ca-info-aportante');
@@ -11350,7 +11354,7 @@ function abrirEntregaCumple(){
     o.textContent=c.nombre+' ('+f+')';sel.appendChild(o);
   });
   document.getElementById('ce-monto').value=getMontoCumple();
-  document.getElementById('ce-fecha').value=new Date().toISOString().slice(0,10);
+  document.getElementById('ce-fecha').value=fechaLocal();
   document.getElementById('ce-aviso').style.display='none';
   document.getElementById('cumple-fondo-display').textContent='$'+fmt(getSaldoFondo());
   document.getElementById('modal-cumple-entrega').classList.add('open');
@@ -11763,7 +11767,7 @@ function pagarDesdeEC() {
 // ══════════════════════════════════════════════════
 function exportarRespaldo() {
   asegurarCuentasEspeciales();
-  const fecha = new Date().toISOString().slice(0,10);
+  const fecha = fechaLocal();
   const respaldo = {
     version: '1.0',
     fecha_exportacion: fecha,
@@ -11836,7 +11840,7 @@ function enviarReciboImagen() {
 }
 
 function descargarImagen(blob) {
-  const fecha = new Date().toISOString().slice(0,10);
+  const fecha = fechaLocal();
   const url = URL.createObjectURL(blob);
   const a   = document.createElement('a');
   a.href    = url;
@@ -12051,7 +12055,7 @@ function abrirNuevoFondo() {
     +'<div class="form-group"><label>Nombre</label><input type="text" id="nf-nombre" placeholder="Ej: Quiniela Mundial, Apoyo Sra. Pérez" style="width:100%;padding:10px 12px;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);font-size:14px;"></div>'
     +'<div class="form-row">'
       +'<div class="form-group"><label>Tipo</label><select id="nf-tipo" style="width:100%;padding:10px 12px;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);font-size:14px;background:var(--fondo);">'+opts+'</select></div>'
-      +'<div class="form-group"><label>Fecha</label><input type="date" id="nf-fecha" value="'+new Date().toISOString().slice(0,10)+'" style="width:100%;padding:10px 12px;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);font-size:14px;"></div>'
+      +'<div class="form-group"><label>Fecha</label><input type="date" id="nf-fecha" value="'+fechaLocal()+'" style="width:100%;padding:10px 12px;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);font-size:14px;"></div>'
     +'</div>'
     +'<div class="form-group"><label>Notas (opcional)</label><input type="text" id="nf-notas" placeholder="Ej: cierra el 15 de octubre" style="width:100%;padding:10px 12px;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);font-size:14px;"></div>'
     +'<div class="modal-actions">'
@@ -12069,7 +12073,7 @@ function abrirNuevoFondo() {
       id: 'fnd_' + Date.now().toString(36) + '_' + Math.floor(Math.random()*999),
       nombre: nombre,
       tipo: ov.querySelector('#nf-tipo').value || 'otro',
-      fecha: ov.querySelector('#nf-fecha').value || new Date().toISOString().slice(0,10),
+      fecha: ov.querySelector('#nf-fecha').value || fechaLocal(),
       notas: (ov.querySelector('#nf-notas').value||'').trim(),
       estado: 'abierto',
       aportaciones: [],
@@ -12116,7 +12120,7 @@ function _modalMovFondo(f, esAporte) {
       +'<datalist id="mf-socios">'+sugeridos+'</datalist></div>'
     +'<div class="form-row">'
       +'<div class="form-group"><label>Monto ($)</label><input type="number" id="mf-monto" min="1" step="0.01" style="width:100%;padding:10px 12px;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);font-size:14px;"></div>'
-      +'<div class="form-group"><label>Fecha</label><input type="date" id="mf-fecha" value="'+new Date().toISOString().slice(0,10)+'" style="width:100%;padding:10px 12px;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);font-size:14px;"></div>'
+      +'<div class="form-group"><label>Fecha</label><input type="date" id="mf-fecha" value="'+fechaLocal()+'" style="width:100%;padding:10px 12px;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);font-size:14px;"></div>'
     +'</div>'
     +'<div class="form-group"><label>Cuenta '+(esAporte?'donde entra':'de donde sale')+'</label><select id="mf-cuenta" style="width:100%;padding:10px 12px;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);font-size:14px;background:var(--fondo);">'+cuentas+'</select></div>'
     +'<div class="form-group"><label>Notas (opcional)</label><input type="text" id="mf-notas" style="width:100%;padding:10px 12px;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);font-size:14px;"></div>'
@@ -12136,7 +12140,7 @@ function abrirAporteFondo(id) {
   ov.querySelector('#mf-ok').onclick = function(){
     var nombre = (ov.querySelector('#mf-nombre').value||'').trim();
     var monto  = parseFloat(ov.querySelector('#mf-monto').value) || 0;
-    var fecha  = ov.querySelector('#mf-fecha').value || new Date().toISOString().slice(0,10);
+    var fecha  = ov.querySelector('#mf-fecha').value || fechaLocal();
     var cuenta = ov.querySelector('#mf-cuenta').value || 'efectivo';
     var notas  = (ov.querySelector('#mf-notas').value||'').trim();
     if(!nombre) { alert('Escribe quién aporta.'); return; }
@@ -12153,7 +12157,7 @@ function abrirAporteFondo(id) {
     DB.recibos.unshift({
       folio:folio, tipo:'fondo', socio:nombre, monto:monto, fecha:fecha, cuenta:cuenta,
       concepto:'Aportación · '+f.nombre, saldo:fondoSaldo(f), notas:notas,
-      estado:'vigente', fechaEmision:new Date().toISOString().slice(0,10), motivoCancelacion:''
+      estado:'vigente', fechaEmision:fechaLocal(), motivoCancelacion:''
     });
 
     if(cuenta !== 'ninguna' && typeof actualizarSaldoCuenta === 'function') actualizarSaldoCuenta(cuenta, monto);
@@ -12171,7 +12175,7 @@ function abrirSalidaFondo(id) {
   ov.querySelector('#mf-ok').onclick = function(){
     var nombre = (ov.querySelector('#mf-nombre').value||'').trim();
     var monto  = parseFloat(ov.querySelector('#mf-monto').value) || 0;
-    var fecha  = ov.querySelector('#mf-fecha').value || new Date().toISOString().slice(0,10);
+    var fecha  = ov.querySelector('#mf-fecha').value || fechaLocal();
     var cuenta = ov.querySelector('#mf-cuenta').value || 'efectivo';
     var notas  = (ov.querySelector('#mf-notas').value||'').trim();
     if(!nombre) { alert('Escribe a quién se entrega.'); return; }
@@ -12194,7 +12198,7 @@ function abrirSalidaFondo(id) {
     DB.recibos.unshift({
       folio:folio, tipo:'fondo', socio:nombre, monto:monto, fecha:fecha, cuenta:cuenta,
       concepto:'Entrega · '+f.nombre, saldo:fondoSaldo(f), notas:notas,
-      estado:'vigente', fechaEmision:new Date().toISOString().slice(0,10), motivoCancelacion:''
+      estado:'vigente', fechaEmision:fechaLocal(), motivoCancelacion:''
     });
 
     if(cuenta !== 'ninguna' && typeof actualizarSaldoCuenta === 'function') actualizarSaldoCuenta(cuenta, -monto);
@@ -12247,7 +12251,7 @@ function cerrarFondo(id) {
       +'¿Cerrarla de todos modos?')) return;
   } else if(!confirm('¿Cerrar "'+f.nombre+'"?\n\nSe podrá consultar desde "Ver cerradas" y se puede reabrir.')) return;
   f.estado = 'cerrado';
-  f.fechaCierre = new Date().toISOString().slice(0,10);
+  f.fechaCierre = fechaLocal();
   renderFondos(); guardarFondos();
 }
 
@@ -12614,7 +12618,7 @@ function guardarArchivoCompleto() {
       htmlFinal = htmlFinal.replace(/const CUENTAS = \{[\s\S]*?\n\};/, cuentasLiteral);
     }
 
-    const fecha = new Date().toISOString().slice(0,10);
+    const fecha = fechaLocal();
     const blob  = new Blob([htmlFinal], {type:'text/html;charset=utf-8'});
     const url   = URL.createObjectURL(blob);
     const a     = document.createElement('a');
@@ -12706,7 +12710,7 @@ function normalizarVisibilidadSocios() {
     return String(txt || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' ').trim().toUpperCase();
   }
   function dinero(n){ return '$' + fmt(Number(n)||0); }
-  function hoy(){ return new Date().toISOString().slice(0,10); }
+  function hoy(){ return fechaLocal(); }
   function esc(v){
     return String(v == null ? '' : v).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','\x3C':'&lt;','\x3E':'&gt;','"':'&quot;'}[c]; });
   }
@@ -13291,7 +13295,7 @@ function normalizarVisibilidadSocios() {
     DB.movimientos.unshift({tipo:'tanda300',socio:aportante,monto:total,fecha:fecha,cuenta:cuenta,notas:concepto+(notas?' — '+notas:'')});
     DB.recibos.unshift({folio:folio,tipo:'tanda300',socio:aportante,monto:total,cuenta:cuenta,fecha:fecha,
       concepto:concepto,saldo:pagadoTotal,notas:notasRecibo,estado:'vigente',
-      fechaEmision:new Date().toISOString().slice(0,10),motivoCancelacion:'',turnos:turnosCubiertos});
+      fechaEmision:fechaLocal(),motivoCancelacion:'',turnos:turnosCubiertos});
     cerrarModal('modal-t300-aporte');
     mostrarReciboTanda('tanda300', aportante, total, fecha, concepto, pagadoTotal, notasRecibo, folio);
     if(typeof actualizarSaldoCuenta==='function') actualizarSaldoCuenta(cuenta, total);
@@ -13558,7 +13562,7 @@ function normalizarVisibilidadSocios() {
     DB.movimientos.unshift({tipo:'tanda1000',socio:aportante,monto:total,fecha:fecha,cuenta:cuenta,notas:conceptoT1000+(notas?' — '+notas:'')});
     DB.recibos.unshift({folio:folioT1000,tipo:'tanda1000',socio:aportante,cuenta:cuenta,monto:total,fecha:fecha,
       concepto:conceptoT1000,saldo:pagadoTotalT1000,notas:notasReciboT1000,estado:'vigente',
-      fechaEmision:new Date().toISOString().slice(0,10),motivoCancelacion:'',turnos:turnosCubiertos1000});
+      fechaEmision:fechaLocal(),motivoCancelacion:'',turnos:turnosCubiertos1000});
     cerrarModal('modal-t1000-aporte');
     mostrarReciboTanda('tanda1000', aportante, total, fecha, conceptoT1000, pagadoTotalT1000, notasReciboT1000, folioT1000);
     if(typeof actualizarSaldoCuenta==='function') actualizarSaldoCuenta(cuenta, total);
@@ -14486,7 +14490,7 @@ function abrirModalNuevaTanda(t){
   document.getElementById('tg-nombre').value=t?t.nombre:'';
   document.getElementById('tg-aportacion').value=t?t.aportacion:1000;
   document.getElementById('tg-periodo').value=t?t.periodo:'quincenal';
-  document.getElementById('tg-fecha-inicio').value=t?(t.fechaInicio||''):new Date().toISOString().slice(0,10);
+  document.getElementById('tg-fecha-inicio').value=t?(t.fechaInicio||''):fechaLocal();
   window._tgIntegrantes=t?t.integrantes.map(function(i){return {nombre:i.nombre,orden:i.orden};}):[];
   tgRenderIntegrantes();tgActualizarResumen();
   document.getElementById('modal-nueva-tanda').classList.add('open');
@@ -14609,7 +14613,7 @@ function tgAbrirPagoTurno(){
   document.getElementById('pt-turno').innerHTML=(t.turnos||[]).filter(function(tr){return !tr.entregado;}).map(function(tr){
     return '<option value="'+tr.numero+'">Turno '+tr.numero+' - '+tr.integrante+'</option>';}).join('');
   document.getElementById('pt-monto').value=t.aportacion;
-  document.getElementById('pt-fecha').value=new Date().toISOString().slice(0,10);
+  document.getElementById('pt-fecha').value=fechaLocal();
   document.getElementById('pt-notas').value='';
   document.getElementById('modal-pago-turno').classList.add('open');
 }
@@ -14697,7 +14701,7 @@ function tgAbrirEntregaTurno(numTurno){
   if(!t)return;
   document.getElementById('et-turno').innerHTML=(t.turnos||[]).filter(function(tr){return !tr.entregado;}).map(function(tr){
     return '<option value="'+tr.numero+'" '+(tr.numero===numTurno?'selected':'')+'>Turno '+tr.numero+' - '+tr.integrante+'</option>';}).join('');
-  document.getElementById('et-fecha').value=new Date().toISOString().slice(0,10);
+  document.getElementById('et-fecha').value=fechaLocal();
   tgActualizarEntrega();
   document.getElementById('modal-entrega-turno').classList.add('open');
 }
@@ -15187,7 +15191,7 @@ function exportarExcel(tipo) {
   }
 
   try {
-    var fecha = new Date().toISOString().slice(0,10);
+    var fecha = fechaLocal();
     var wb = XLSX.utils.book_new();
     var hojas = [];
 
@@ -16877,7 +16881,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261204-02')
+    navigator.serviceWorker.register('./sw.js?v=20261204-03')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
@@ -17181,10 +17185,10 @@ function smpActualizarTasa() {
 
 function abrirSimuladorPrestamo() {
   var hoy = new Date();
-  var hoyStr = hoy.toISOString().slice(0,10);
+  var hoyStr = fechaLocal(hoy);
   document.getElementById('smp-fecha-inicio').value = hoyStr;
   var fin = new Date(hoy.getFullYear(), 11, 10);
-  document.getElementById('smp-fecha-fin').value = fin.toISOString().slice(0,10);
+  document.getElementById('smp-fecha-fin').value = fechaLocal(fin);
   document.getElementById('smp-kpis').style.display       = 'none';
   document.getElementById('smp-tabla-wrap').style.display = 'none';
   document.getElementById('smp-mora-wrap').style.display  = 'none';
