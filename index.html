@@ -8947,8 +8947,7 @@ function renderRecibos(filtro) {
   const lista = listaBase.sort(function(a, b){
       var fa = _fechaClave(a.fecha), fb = _fechaClave(b.fecha);
       if(fa !== fb) return fa < fb ? 1 : -1;
-      var ea = _fechaClave(a.fechaEmision), eb = _fechaClave(b.fechaEmision);
-      if(ea !== eb) return ea < eb ? 1 : -1;
+      // Misma fecha: manda el folio (la fecha de emisión viene en formatos distintos según el tipo)
       var na = _numFolio(a), nb = _numFolio(b);
       if(na !== nb) return nb - na;
       return (_pos.get(a)||0) - (_pos.get(b)||0);
@@ -16878,7 +16877,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261204-01')
+    navigator.serviceWorker.register('./sw.js?v=20261204-02')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
