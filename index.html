@@ -5925,6 +5925,7 @@ Diana"></textarea>
         <span class="rk">Notas</span>
         <span class="rv" id="recibo-notas" style="font-size:16px;font-weight:700;color:var(--azul);">—</span>
       </div>
+      <div id="recibo-gracias" style="display:none;margin-top:14px;padding:12px 14px;border-radius:10px;background:#e8f6f0;color:#0d7a5f;font-size:14px;font-weight:600;text-align:center;line-height:1.5;">Gracias por confiar en Caja Escobar esperamos contar con tu confianza el próximo año 🥳</div>
     </div>
     <div class="recibo-footer" style="flex-wrap: wrap; gap: 8px; display: flex;">
       <button class="btn btn-secondary" onclick="cerrarRecibo()">Cerrar</button>
@@ -17090,7 +17091,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261209-02')
+    navigator.serviceWorker.register('./sw.js?v=20261209-03')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
@@ -18468,6 +18469,30 @@ function _actualizarTablaPreview() {
     var w = function(){ var r = _conf.apply(this, arguments); setTimeout(function(){ if($('view-reparto') && $('view-reparto').classList.contains('active')) window.renderRepartoUtil(); }, 300); return r; };
     w.__conReparto = true; window.confirmarPagoUtilidades = w;
   }
+})();
+</script>
+<script>
+// Recibo de pago de utilidades: mensaje de agradecimiento (solo en ese tipo de recibo)
+(function(){
+  function pintar(){
+    var g = document.getElementById('recibo-gracias'); if(!g) return;
+    var tipo = '';
+    try { tipo = (typeof reciboActual !== 'undefined' && reciboActual) ? reciboActual.tipo : ''; } catch(e) {}
+    var titulo = (document.getElementById('recibo-tipo') || {}).textContent || '';
+    var esUtil = tipo === 'pago_utilidad' || /utilidades/i.test(titulo);
+    var cancelado = false;
+    try { cancelado = reciboActual && reciboActual.estado === 'cancelado'; } catch(e) {}
+    g.style.display = (esUtil && !cancelado) ? 'block' : 'none';
+  }
+  function iniciar(){
+    var ov = document.getElementById('recibo-overlay'), t = document.getElementById('recibo-tipo');
+    if(!ov) return;
+    var mo = new MutationObserver(pintar);
+    mo.observe(ov, { attributes:true, attributeFilter:['class'] });
+    if(t) mo.observe(t, { childList:true, characterData:true, subtree:true });
+    pintar();
+  }
+  if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
 })();
 </script>
 </body></html>
