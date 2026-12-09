@@ -3881,6 +3881,17 @@ window.addEventListener('unhandledrejection', function(e) {
       </table></div>
     </div>
 
+    <div class="card" style="margin-bottom:20px;" id="sc-sinfecha-card">
+      <div class="card-header"><div>
+        <div class="card-title">🗂️ Deudores sin fecha</div>
+        <div class="card-subtitle">No tienen fecha de préstamo ni abonos registrados · toca ✏️ para ponerle la fecha de otorgamiento</div>
+      </div></div>
+      <div style="overflow-x:auto;"><table>
+        <thead><tr><th>Deudor</th><th class="num">Créditos</th><th class="num">Saldo capital</th><th class="num">Utilidad pend.</th><th></th></tr></thead>
+        <tbody id="sc-sinfecha-tbody"></tbody>
+      </table></div>
+    </div>
+
     <div class="card" style="margin-bottom:20px;">
       <div class="card-header"><div>
         <div class="card-title">📈 Mora según el interés cobrado</div>
@@ -5501,6 +5512,21 @@ window.addEventListener('unhandledrejection', function(e) {
       <div class="form-group">
         <label>Saldo pendiente ($)</label>
         <input type="number" id="epr-pendiente" placeholder="0.00" step="0.01">
+      </div>
+    </div>
+    <div class="form-row">
+      <div class="form-group">
+        <label>Fecha de otorgamiento</label>
+        <input type="date" id="epr-fecha">
+      </div>
+      <div class="form-group">
+        <label>Frecuencia de pago</label>
+        <select id="epr-freq">
+          <option value="quincenal">Quincenal</option>
+          <option value="mensual">Mensual</option>
+          <option value="semanal">Semanal</option>
+          <option value="unico">Pago único</option>
+        </select>
       </div>
     </div>
 
@@ -13955,6 +13981,8 @@ function abrirEditarPrestamo(id) {
   document.getElementById('epr-pagado').value    = p.pagado || 0;
   document.getElementById('epr-pendiente').value = p.pendiente || 0;
   document.getElementById('epr-estado').value    = p.estado || 'activo';
+  if(document.getElementById('epr-fecha')) document.getElementById('epr-fecha').value = p.fecha ? String(p.fecha).slice(0,10) : '';
+  if(document.getElementById('epr-freq'))  document.getElementById('epr-freq').value  = p.freq || 'quincenal';
   document.getElementById('modal-editar-prestamo').classList.add('open');
 }
 
@@ -13979,8 +14007,13 @@ function guardarEdicionPrestamo() {
   p.pagado    = pagado;
   p.pendiente = pendiente;
   p.estado    = estado;
+  const _eprF = document.getElementById('epr-fecha');
+  const _eprQ = document.getElementById('epr-freq');
+  if(_eprF && _eprF.value) p.fecha = _eprF.value;
+  if(_eprQ && _eprQ.value && (p.freq || _eprF && _eprF.value)) p.freq = _eprQ.value;
 
   cerrarModal('modal-editar-prestamo');
+  if(document.getElementById('view-salud') && document.getElementById('view-salud').classList.contains('active') && typeof renderSaludCartera === 'function') renderSaludCartera();
   renderPrestamos();
   if(typeof guardarDatos === 'function') guardarDatos({render:false, firebase:true});
   else {
@@ -18105,7 +18138,7 @@ function _actualizarTablaPreview() {
       r('Pendiente de cobro', money(a.ut.pendiente)) +
       r('&nbsp;&nbsp;↳ de la cual es realista cobrar', money(a.utilPendRealista)) +
       r('Pérdida probable de capital (reserva)', money(-a.reserva), 'color:var(--rojo);') +
-      r('<strong>Utilidad neta repartible hoy</strong>', money(utilNeta), 'color:var(--verde);font-size:15px;') +
+      r('<strong>Utilidad neta repartible hoy</strong>', money(utilNeta), 'color:' + (utilNeta >= 0 ? 'var(--verde)' : 'var(--rojo)') + ';font-size:15px;') +
       r('Utilidad neta proyectada (si se cobra lo realista)', money(utilProy)) +
       r('Ahorro de socios (sin cuentas especiales)', money(a.ahorro)) +
       r('Necesitas para dar 9%', money(a.ahorro * 0.09)) +
@@ -18130,6 +18163,22 @@ function _actualizarTablaPreview() {
     }).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--texto2);padding:14px;">Nadie atrasado 🎉</td></tr>');
     var tb = document.getElementById('sc-problema-tbody');
     if(tb) tb.onclick = function(e){ var l = e.target.closest('.sc-link'); if(l && typeof abrirFichaPorNombre === 'function') abrirFichaPorNombre(l.dataset.nombre); };
+
+    // Deudores sin fecha
+    var sinf = a.deudores.filter(function(d){ return d.estado === 'sindatos'; }).sort(function(x,y){ return y.saldo - x.saldo; });
+    var sfCard = document.getElementById('sc-sinfecha-card');
+    if(sfCard) sfCard.style.display = sinf.length ? '' : 'none';
+    set('sc-sinfecha-tbody', sinf.map(function(d){
+      return '<tr><td><strong class="sc-link" data-nombre="' + esc(d.nombre) + '" style="cursor:pointer;color:var(--azul);text-decoration:underline dotted;">' + esc(d.nombre) + '</strong></td><td class="num">' + d.ids.length + '</td><td class="mono num">' + money(d.saldo) + '</td><td class="mono num">' + money(d.utilPend) + '</td><td><button class="btn btn-secondary btn-sm sc-edit" data-id="' + d.ids[0] + '" data-nombre="' + esc(d.nombre) + '" data-n="' + d.ids.length + '" title="Editar préstamo">✏️</button></td></tr>';
+    }).join(''));
+    var sft = document.getElementById('sc-sinfecha-tbody');
+    if(sft) sft.onclick = function(e){
+      var l = e.target.closest('.sc-link');
+      if(l && typeof abrirFichaPorNombre === 'function') { abrirFichaPorNombre(l.dataset.nombre); return; }
+      var b = e.target.closest('.sc-edit'); if(!b) return;
+      if(Number(b.dataset.n) > 1 && typeof elegirPrestamoParaEditar === 'function') elegirPrestamoParaEditar(b.dataset.nombre);
+      else if(typeof abrirEditarPrestamo === 'function') abrirEditarPrestamo(Number(b.dataset.id));
+    };
 
     // Mora por tasa (por deudor: utilidad acordada / capital prestado)
     var tramos = [
