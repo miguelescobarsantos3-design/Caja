@@ -1909,6 +1909,9 @@ window.addEventListener('unhandledrejection', function(e) {
     <div class="nav-item" onclick="goto('utilidades')">
       <span class="icon">⊞</span> Utilidades
     </div>
+    <div class="nav-item" onclick="goto('salud')">
+      <span class="icon">✚</span> Salud de cartera
+    </div>
     <div class="nav-item" onclick="goto('fondos')">
       <span class="icon">◈</span> Cooperaciones
     </div>
@@ -3816,6 +3819,105 @@ window.addEventListener('unhandledrejection', function(e) {
 
 
   <!-- ─── UTILIDADES ─── -->
+  <!-- ═══ SALUD DE CARTERA (solo lectura) ═══ -->
+  <div class="content view" id="view-salud">
+    <style>
+      #view-salud .sc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+      #view-salud .sc-cfg{display:flex;gap:12px;flex-wrap:wrap;padding:4px 20px 16px;font-size:12px;color:var(--texto2);}
+      #view-salud .sc-cfg label{display:flex;flex-direction:column;gap:4px;font-weight:600;}
+      #view-salud .sc-cfg input{width:90px;padding:6px 8px;border:1px solid var(--gris2);border-radius:6px;font-size:13px;}
+      #view-salud .sc-nota{font-size:12px;color:var(--texto2);padding:0 20px 14px;line-height:1.5;}
+      #view-salud .sc-alerta{padding:12px 16px;border-radius:10px;margin-bottom:18px;font-size:13px;font-weight:600;line-height:1.5;}
+      #view-salud td.num, #view-salud th.num{text-align:right;}
+      @media (max-width:768px){ #view-salud .sc-grid{grid-template-columns:repeat(2,1fr);gap:10px;} #view-salud .kpi-value{font-size:20px;} }
+    </style>
+
+    <div id="sc-alerta"></div>
+
+    <div class="sc-grid">
+      <div class="kpi kpi-orange"><div class="kpi-accent"></div><div class="kpi-label">Morosidad real</div><div class="kpi-value mono" id="sc-mora-real">—</div><div class="kpi-sub" id="sc-mora-real-sub">sobre lo que te deben hoy</div></div>
+      <div class="kpi kpi-blue"><div class="kpi-accent"></div><div class="kpi-label">Así se vería "bonita"</div><div class="kpi-value mono" id="sc-mora-bonita">—</div><div class="kpi-sub">sobre todo lo prestado en la historia</div></div>
+      <div class="kpi kpi-yellow"><div class="kpi-accent"></div><div class="kpi-label">Reserva sugerida</div><div class="kpi-value mono" id="sc-reserva">—</div><div class="kpi-sub" id="sc-reserva-sub">pérdida probable</div></div>
+      <div class="kpi kpi-green"><div class="kpi-accent"></div><div class="kpi-label">Utilidad neta repartible</div><div class="kpi-value mono" id="sc-util-neta">—</div><div class="kpi-sub" id="sc-util-neta-sub">cobrada − pérdida probable</div></div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header"><div>
+        <div class="card-title">💰 ¿Alcanza para el 9–10% prometido?</div>
+        <div class="card-subtitle">La tasa que ves no es la que ganas: réstale lo que no se va a recuperar</div>
+      </div></div>
+      <div style="overflow-x:auto;"><table>
+        <tbody id="sc-util-tbody"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header"><div>
+        <div class="card-title">📊 Cartera por estado</div>
+        <div class="card-subtitle">Se clasifica por días sin pagar de cada deudor</div>
+      </div></div>
+      <div style="overflow-x:auto;"><table>
+        <thead><tr><th>Estado</th><th class="num">Deudores</th><th class="num">Saldo capital</th><th class="num">% del saldo</th><th class="num">Se recupera</th><th class="num">Pérdida probable</th></tr></thead>
+        <tbody id="sc-estado-tbody"></tbody>
+      </table></div>
+      <div class="sc-cfg">
+        <label>Días de gracia<input type="number" id="sc-cfg-gracia" min="0" onchange="scGuardarCfg()"></label>
+        <label>Vencido después de (días)<input type="number" id="sc-cfg-vencido" min="1" onchange="scGuardarCfg()"></label>
+        <label>% que se recupera de atrasados<input type="number" id="sc-cfg-rec-atr" min="0" max="100" onchange="scGuardarCfg()"></label>
+        <label>% que se recupera de vencidos<input type="number" id="sc-cfg-rec-ven" min="0" max="100" onchange="scGuardarCfg()"></label>
+        <label>Alerta de morosidad (%)<input type="number" id="sc-cfg-alerta" min="1" max="100" onchange="scGuardarCfg()"></label>
+      </div>
+      <div class="sc-nota">Atrasado = pasó su periodo de pago (semanal, quincenal o mensual) más los días de gracia sin abonar. Vencido = más de los días indicados sin abonar, o 60 días después de su último pago programado. Estos ajustes solo cambian este reporte; no modifican ningún dato.</div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header"><div>
+        <div class="card-title">⚠️ Deudores con problema</div>
+        <div class="card-subtitle">Ordenados por días sin pagar · toca el nombre para abrir su ficha</div>
+      </div></div>
+      <div style="overflow-x:auto;"><table>
+        <thead><tr><th>Deudor</th><th>Estado</th><th class="num">Días sin pagar</th><th>Último abono</th><th class="num">Saldo capital</th><th class="num">Utilidad pend.</th></tr></thead>
+        <tbody id="sc-problema-tbody"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header"><div>
+        <div class="card-title">📈 Mora según el interés cobrado</div>
+        <div class="card-subtitle">¿Los deudores con interés más alto realmente compensan su mora? (incluye liquidados)</div>
+      </div></div>
+      <div style="overflow-x:auto;"><table>
+        <thead><tr><th>Utilidad acordada / capital</th><th class="num">Deudores</th><th class="num">Capital prestado</th><th class="num">Con problema</th><th class="num">% con problema</th></tr></thead>
+        <tbody id="sc-tasa-tbody"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header"><div>
+        <div class="card-title">🗓️ Mora por mes de otorgamiento</div>
+        <div class="card-subtitle">Una cartera joven siempre se ve sana: júzgala después de 12 meses</div>
+      </div></div>
+      <div style="overflow-x:auto;"><table>
+        <thead><tr><th>Mes</th><th class="num">Préstamos</th><th class="num">Liquidados</th><th class="num">Al corriente</th><th class="num">Con problema</th><th class="num">% con problema</th></tr></thead>
+        <tbody id="sc-cohorte-tbody"></tbody>
+      </table></div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header"><div>
+        <div class="card-title">🎯 Concentración</div>
+        <div class="card-subtitle" id="sc-conc-sub">Deudores que tienen más del límite del saldo total</div>
+      </div></div>
+      <div style="overflow-x:auto;"><table>
+        <thead><tr><th>Deudor</th><th class="num">Saldo capital</th><th class="num">% del saldo total</th></tr></thead>
+        <tbody id="sc-conc-tbody"></tbody>
+      </table></div>
+      <div class="sc-cfg">
+        <label>Límite por deudor (%)<input type="number" id="sc-cfg-conc" min="1" max="100" onchange="scGuardarCfg()"></label>
+      </div>
+    </div>
+  </div>
+
   <div class="content view" id="view-utilidades">
     <div class="kpi-grid" style="grid-template-columns:repeat(4,1fr);max-width:900px;margin-bottom:24px;">
       <div class="kpi kpi-green"><div class="kpi-accent"></div><div class="kpi-label">Total interés 2026</div><div class="kpi-value mono" id="util-total-kpi">$122,305.73</div><div class="kpi-sub">generado en el año</div></div>
@@ -6203,7 +6305,8 @@ function cargarDatosIniciales() {
 const titulos = {
   dashboard:'Dashboard', pagos:'Registrar pago', socios:'Socios',
   ahorros:'Ahorros', prestamos:'Préstamos', tandas:'Tandas',
-  cumple:'Cumpleaños', historial:'Historial', utilidades:'Utilidades'
+  cumple:'Cumpleaños', historial:'Historial', utilidades:'Utilidades',
+  salud:'Salud de cartera'
 };
 
 function goto(vista) {
@@ -6231,6 +6334,7 @@ function renderVista(v) {
   else if (v==='tanda1000') { if(typeof renderTanda1000==='function') renderTanda1000(); }
   else if (v==='historial') renderHistorial('todos');
   else if (v==='utilidades') renderUtilidades();
+  else if (v==='salud') { if(typeof renderSaludCartera==='function') renderSaludCartera(); }
   else if (v==='cuentas') renderCuentas();
   else if (v==='recibos') renderRecibos('todos');
   else if (v==='pagos') renderPagos();
@@ -17838,6 +17942,246 @@ function _actualizarTablaPreview() {
   };
   setTimeout(window.cajaRevisarAvisoNube, 5000);
   setInterval(window.cajaRevisarAvisoNube, 5 * 60 * 1000);
+})();
+</script>
+<script>
+// ══════════════════════════════════════════════════
+// SALUD DE CARTERA — reporte de solo lectura (no modifica datos)
+// ══════════════════════════════════════════════════
+(function(){
+  var CFG_KEY = 'caja_salud_cfg';
+  var CFG_DEF = { gracia:15, vencido:90, recAtr:60, recVen:15, alerta:10, conc:8 };
+
+  function scCfg(){
+    var c = {};
+    try { c = JSON.parse(localStorage.getItem(CFG_KEY) || '{}') || {}; } catch(e) { c = {}; }
+    var out = {};
+    Object.keys(CFG_DEF).forEach(function(k){
+      var v = Number(c[k]);
+      out[k] = isFinite(v) && c[k] !== '' && c[k] !== null && c[k] !== undefined ? v : CFG_DEF[k];
+    });
+    return out;
+  }
+  window.scGuardarCfg = function(){
+    var map = { gracia:'sc-cfg-gracia', vencido:'sc-cfg-vencido', recAtr:'sc-cfg-rec-atr', recVen:'sc-cfg-rec-ven', alerta:'sc-cfg-alerta', conc:'sc-cfg-conc' };
+    var c = {};
+    Object.keys(map).forEach(function(k){
+      var el = document.getElementById(map[k]);
+      var v = el ? Number(el.value) : NaN;
+      c[k] = isFinite(v) ? v : CFG_DEF[k];
+    });
+    try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch(e) {}
+    renderSaludCartera();
+  };
+
+  function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(ch){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]; }); }
+  function n(v){ v = Number(v); return isFinite(v) ? v : 0; }
+  function money(v){ v = Math.round(n(v)); var a = Math.abs(v); return (v < 0 ? '−' : '') + '$' + (typeof fmt === 'function' ? fmt(a) : a.toLocaleString('es-MX')); }
+  function pct(v){ return (isFinite(v) ? v : 0).toFixed(1) + '%'; }
+  function parseF(s){ if(!s) return null; var d = new Date(String(s).slice(0,10) + 'T12:00:00'); return isNaN(d) ? null : d; }
+  function dias(a, b){ return Math.floor((b - a) / 86400000); }
+  function periodoDias(freq){ return freq === 'semanal' ? 7 : freq === 'mensual' ? 30 : freq === 'quincenal' ? 15 : 30; }
+  function fechaFinal(p){
+    var f = parseF(p.fecha); if(!f) return null;
+    var pagos = Math.max(1, n(p.pagos) || 1);
+    var d = new Date(f);
+    if(p.freq === 'mensual' || p.freq === 'unico') d.setMonth(d.getMonth() + pagos);
+    else d.setDate(d.getDate() + pagos * periodoDias(p.freq || 'quincenal'));
+    return d;
+  }
+  function fmtF(d){ return d ? (d.getDate() + '/' + (d.getMonth()+1) + '/' + d.getFullYear()) : '—'; }
+  var RE_ESP = /^(UTILIDADES|CUMPLEA|TARJETA|MERCADO PAGO|TANDA|CETES|COOPERACION)/i;
+
+  function analizar(){
+    var cfg = scCfg();
+    var hoy = new Date();
+    var prestamos = (DB && DB.prestamos) || [];
+    var movs = (DB && DB.movimientos) || [];
+
+    // Último abono por deudor
+    var ultimo = {};
+    movs.forEach(function(m){
+      if(!m || m.tipo !== 'prestamo' || m.cancelado || n(m.monto) <= 0) return;
+      var k = String(m.socio || m.nombre || '').trim().toUpperCase();
+      var f = parseF(m.fecha);
+      if(!k || !f) return;
+      if(!ultimo[k] || f > ultimo[k]) ultimo[k] = f;
+    });
+
+    ((DB && DB.recibos) || []).forEach(function(r){
+      if(!r || r.tipo !== 'prestamo' || r.cancelado || r.estado === 'cancelado' || n(r.monto) <= 0) return;
+      var k = String(r.socio || r.nombre || '').trim().toUpperCase();
+      var f = parseF(r.fecha);
+      if(!k || !f) return;
+      if(!ultimo[k] || f > ultimo[k]) ultimo[k] = f;
+    });
+
+    var consol = (typeof consolidarTodos === 'function') ? consolidarTodos('activo') : [];
+    if(typeof ocultarConsolidadoEnPrestamos === 'function') consol = consol.filter(function(c){ return !ocultarConsolidadoEnPrestamos(c); });
+
+    var deudores = [];
+    consol.forEach(function(c){
+      var saldo = n(c.pendienteCapital || c.pendienteTotal);
+      var utilPend = n(c.utilidadPendiente);
+      if(saldo <= 0.01 && utilPend <= 0.01) return;
+      var loans = c.ids.map(function(id){ return prestamos.find(function(p){ return p.id === id; }); }).filter(Boolean);
+      var periodo = Math.min.apply(null, loans.map(function(p){ return periodoDias(p.freq || 'quincenal'); }).concat([30]));
+      var fin = null, masReciente = null;
+      loans.forEach(function(p){
+        var ff = fechaFinal(p); if(ff && (!fin || ff > fin)) fin = ff;
+        var fo = parseF(p.fecha); if(fo && (!masReciente || fo > masReciente)) masReciente = fo;
+      });
+      var ua = ultimo[String(c.nombre).trim().toUpperCase()] || null;
+      var ref = ua && masReciente ? (ua > masReciente ? ua : masReciente) : (ua || masReciente);
+      var diasSin = ref ? Math.max(0, dias(ref, hoy)) : 0;
+      var diasFin = fin ? dias(fin, hoy) : -1;
+      var estado = 'corriente';
+      if(!ref && !fin) estado = 'sindatos';
+      else if(diasSin > cfg.vencido || diasFin > 60) estado = 'vencido';
+      else if(diasSin > periodo + cfg.gracia || diasFin > cfg.gracia) estado = 'atrasado';
+      deudores.push({ nombre:c.nombre, saldo:saldo, utilPend:utilPend, estado:estado, diasSin:diasSin, ultimoAbono:ua, fin:fin, ids:c.ids });
+    });
+
+    var estadoPorNombre = {};
+    deudores.forEach(function(d){ estadoPorNombre[String(d.nombre).trim().toUpperCase()] = d.estado; });
+
+    var saldoTotal = deudores.reduce(function(s,d){ return s + d.saldo; }, 0);
+    var grupos = { corriente:{n:0,saldo:0,util:0}, atrasado:{n:0,saldo:0,util:0}, vencido:{n:0,saldo:0,util:0}, sindatos:{n:0,saldo:0,util:0} };
+    deudores.forEach(function(d){ var g = grupos[d.estado]; g.n++; g.saldo += d.saldo; g.util += d.utilPend; });
+    var rec = { corriente:1, atrasado:cfg.recAtr/100, vencido:cfg.recVen/100, sindatos:1 };
+    var perdida = { corriente:0, sindatos:0, atrasado:grupos.atrasado.saldo*(1-rec.atrasado), vencido:grupos.vencido.saldo*(1-rec.vencido) };
+    var reserva = perdida.atrasado + perdida.vencido;
+    var saldoProblema = grupos.atrasado.saldo + grupos.vencido.saldo;
+    var capitalHistorico = prestamos.reduce(function(s,p){ return s + n(p.capital || p.monto); }, 0);
+
+    var ut = (typeof calcularTotalesUtilidades === 'function') ? calcularTotalesUtilidades() : {total:0,cobrado:0,pendiente:0};
+    var utilPendRealista = grupos.corriente.util + grupos.sindatos.util + grupos.atrasado.util*rec.atrasado + grupos.vencido.util*rec.vencido;
+    // Utilidad pendiente de deudores sin préstamo activo visible: se toma completa
+    var utilPendEnDeudores = grupos.corriente.util + grupos.sindatos.util + grupos.atrasado.util + grupos.vencido.util;
+    var utilPendOtros = Math.max(0, n(ut.pendiente) - utilPendEnDeudores);
+    utilPendRealista += utilPendOtros;
+
+    var ahorro = ((DB && DB.socios) || []).filter(function(s){
+      return s && s.categoria !== 'ESP' && !RE_ESP.test(String(s.nombre||'').trim());
+    }).reduce(function(s,x){ return s + Math.max(0, n(x.ahorro)); }, 0);
+
+    return { cfg:cfg, hoy:hoy, deudores:deudores, estadoPorNombre:estadoPorNombre, saldoTotal:saldoTotal, grupos:grupos, rec:rec, perdida:perdida,
+      reserva:reserva, saldoProblema:saldoProblema, capitalHistorico:capitalHistorico, ut:ut, utilPendRealista:utilPendRealista, ahorro:ahorro, prestamos:prestamos };
+  }
+
+  window.renderSaludCartera = function(){
+    if(typeof DB === 'undefined' || !DB) return;
+    var a = analizar(), cfg = a.cfg;
+    var set = function(id, html){ var el = document.getElementById(id); if(el) el.innerHTML = html; };
+    var val = function(id, v){ var el = document.getElementById(id); if(el && document.activeElement !== el) el.value = v; };
+    val('sc-cfg-gracia', cfg.gracia); val('sc-cfg-vencido', cfg.vencido); val('sc-cfg-rec-atr', cfg.recAtr);
+    val('sc-cfg-rec-ven', cfg.recVen); val('sc-cfg-alerta', cfg.alerta); val('sc-cfg-conc', cfg.conc);
+
+    var moraReal = a.saldoTotal > 0 ? a.saldoProblema / a.saldoTotal * 100 : 0;
+    var moraBonita = a.capitalHistorico > 0 ? a.saldoProblema / a.capitalHistorico * 100 : 0;
+    var utilNeta = n(a.ut.cobrado) - a.reserva;
+    var utilProy = n(a.ut.cobrado) + a.utilPendRealista - a.reserva;
+
+    set('sc-mora-real', '<span style="color:' + (moraReal > cfg.alerta ? 'var(--rojo)' : 'var(--verde)') + ';">' + pct(moraReal) + '</span>');
+    set('sc-mora-real-sub', money(a.saldoProblema) + ' de ' + money(a.saldoTotal));
+    set('sc-mora-bonita', pct(moraBonita));
+    set('sc-reserva', money(a.reserva));
+    set('sc-reserva-sub', 'de ' + money(a.saldoProblema) + ' atrasado o vencido');
+    set('sc-util-neta', '<span style="color:' + (utilNeta >= 0 ? 'var(--verde)' : 'var(--rojo)') + ';">' + money(utilNeta) + '</span>');
+
+    // Alerta
+    set('sc-alerta', (moraReal > cfg.alerta
+      ? '<div class="sc-alerta" style="background:rgba(192,57,43,0.1);border:1.5px solid var(--rojo);color:var(--rojo);">🚨 La morosidad real (' + pct(moraReal) + ') pasa tu límite de ' + cfg.alerta + '%. Considera pausar préstamos nuevos o pedir aval hasta que baje.</div>'
+      : '<div class="sc-alerta" style="background:rgba(13,122,95,0.08);border:1.5px solid var(--verde);color:var(--verde);">✓ La morosidad real (' + pct(moraReal) + ') está dentro de tu límite de ' + cfg.alerta + '%.</div>')
+      + (a.grupos.sindatos.n ? '<div class="sc-alerta" style="background:rgba(245,158,11,0.1);border:1.5px solid #f59e0b;color:#b45309;">ℹ️ ' + a.grupos.sindatos.n + ' deudor(es) con ' + money(a.grupos.sindatos.saldo) + ' no tienen fecha de préstamo ni abonos registrados, así que no se pueden evaluar. Ponles la fecha de otorgamiento (✏️ en Préstamos) para que cuenten.</div>' : ''));
+
+    // Utilidad vs promesa
+    var r = function(label, v, extra){ return '<tr><td>' + label + '</td><td class="mono num" style="font-weight:700;' + (extra||'') + '">' + v + '</td></tr>'; };
+    var rendAct = a.ahorro > 0 ? utilNeta / a.ahorro * 100 : 0;
+    var rendProy = a.ahorro > 0 ? utilProy / a.ahorro * 100 : 0;
+    set('sc-util-tbody',
+      r('Utilidad generada (interés acordado)', money(a.ut.total)) +
+      r('Ya cobrada', money(a.ut.cobrado), 'color:var(--verde);') +
+      r('Pendiente de cobro', money(a.ut.pendiente)) +
+      r('&nbsp;&nbsp;↳ de la cual es realista cobrar', money(a.utilPendRealista)) +
+      r('Pérdida probable de capital (reserva)', money(-a.reserva), 'color:var(--rojo);') +
+      r('<strong>Utilidad neta repartible hoy</strong>', money(utilNeta), 'color:var(--verde);font-size:15px;') +
+      r('Utilidad neta proyectada (si se cobra lo realista)', money(utilProy)) +
+      r('Ahorro de socios (sin cuentas especiales)', money(a.ahorro)) +
+      r('Necesitas para dar 9%', money(a.ahorro * 0.09)) +
+      r('Necesitas para dar 10%', money(a.ahorro * 0.10)) +
+      r('<strong>Rendimiento neto que alcanza hoy</strong>', pct(rendAct), 'color:' + (rendAct >= 9 ? 'var(--verde)' : 'var(--rojo)') + ';font-size:15px;') +
+      r('Rendimiento neto proyectado', pct(rendProy), 'color:' + (rendProy >= 9 ? 'var(--verde)' : 'var(--rojo)') + ';'));
+
+    // Por estado
+    var nombres = { sindatos:'<span class="badge badge-gray">Sin fecha</span>', corriente:'<span class="badge badge-green">Al corriente</span>', atrasado:'<span class="badge badge-orange">Atrasado</span>', vencido:'<span class="badge badge-red">Vencido</span>' };
+    var filas = ['corriente','atrasado','vencido','sindatos'].map(function(k){
+      var g = a.grupos[k];
+      if(k === 'sindatos' && !g.n) return '';
+      return '<tr><td>' + nombres[k] + '</td><td class="num">' + g.n + '</td><td class="mono num">' + money(g.saldo) + '</td><td class="num">' + pct(a.saldoTotal ? g.saldo/a.saldoTotal*100 : 0) + '</td><td class="num">' + (k === 'sindatos' ? '—' : Math.round(a.rec[k]*100) + '%') + '</td><td class="mono num" style="color:' + (a.perdida[k] > 0 ? 'var(--rojo)' : 'var(--texto2)') + ';">' + money(a.perdida[k]) + '</td></tr>';
+    }).join('');
+    filas += '<tr style="font-weight:700;border-top:2px solid var(--gris2);"><td>Total</td><td class="num">' + a.deudores.length + '</td><td class="mono num">' + money(a.saldoTotal) + '</td><td class="num">100%</td><td></td><td class="mono num" style="color:var(--rojo);">' + money(a.reserva) + '</td></tr>';
+    set('sc-estado-tbody', filas);
+
+    // Deudores con problema
+    var prob = a.deudores.filter(function(d){ return d.estado === 'atrasado' || d.estado === 'vencido'; }).sort(function(x,y){ return y.diasSin - x.diasSin; });
+    set('sc-problema-tbody', prob.length ? prob.map(function(d){
+      return '<tr><td><strong class="sc-link" data-nombre="' + esc(d.nombre) + '" style="cursor:pointer;color:var(--azul);text-decoration:underline dotted;">' + esc(d.nombre) + '</strong></td><td>' + nombres[d.estado] + '</td><td class="num mono">' + d.diasSin + '</td><td>' + (d.ultimoAbono ? fmtF(d.ultimoAbono) : 'Sin abonos') + '</td><td class="mono num">' + money(d.saldo) + '</td><td class="mono num">' + money(d.utilPend) + '</td></tr>';
+    }).join('') : '<tr><td colspan="6" style="text-align:center;color:var(--texto2);padding:14px;">Nadie atrasado 🎉</td></tr>');
+    var tb = document.getElementById('sc-problema-tbody');
+    if(tb) tb.onclick = function(e){ var l = e.target.closest('.sc-link'); if(l && typeof abrirFichaPorNombre === 'function') abrirFichaPorNombre(l.dataset.nombre); };
+
+    // Mora por tasa (por deudor: utilidad acordada / capital prestado)
+    var tramos = [
+      { label:'Sin interés', test:function(t){ return t <= 0; } },
+      { label:'Hasta 10%', test:function(t){ return t > 0 && t <= 10; } },
+      { label:'10% a 20%', test:function(t){ return t > 10 && t <= 20; } },
+      { label:'20% a 30%', test:function(t){ return t > 20 && t <= 30; } },
+      { label:'Más de 30%', test:function(t){ return t > 30; } }
+    ].map(function(t){ t.n = 0; t.cap = 0; t.prob = 0; return t; });
+    var todosDeudores = (typeof armarConsolidadoDesdeLista === 'function') ? armarConsolidadoDesdeLista(a.prestamos) : [];
+    todosDeudores.forEach(function(c){
+      var cap = n(c.capitalTotal); if(cap <= 0) return;
+      var t = n(c.utilidadTotal) / cap * 100;
+      var tr = tramos.find(function(x){ return x.test(t); }); if(!tr) return;
+      tr.n++; tr.cap += cap;
+      var est = a.estadoPorNombre[String(c.nombre||'').trim().toUpperCase()];
+      if(est === 'atrasado' || est === 'vencido') tr.prob++;
+    });
+    set('sc-tasa-tbody', tramos.filter(function(t){ return t.n > 0; }).map(function(t){
+      var pp = t.prob / t.n * 100;
+      return '<tr><td>' + t.label + '</td><td class="num">' + t.n + '</td><td class="mono num">' + money(t.cap) + '</td><td class="num">' + t.prob + '</td><td class="num" style="font-weight:700;color:' + (pp > cfg.alerta ? 'var(--rojo)' : 'var(--texto)') + ';">' + pct(pp) + '</td></tr>';
+    }).join('') || '<tr><td colspan="5" style="text-align:center;color:var(--texto2);padding:14px;">Sin datos</td></tr>');
+
+    // Cohortes por mes
+    var meses = {};
+    var MES = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+    a.prestamos.forEach(function(p){
+      var f = parseF(p.fecha); var k = f ? f.getFullYear() + '-' + String(f.getMonth()+1).padStart(2,'0') : 'Sin fecha';
+      if(!meses[k]) meses[k] = { n:0, liq:0, cor:0, prob:0 };
+      var m = meses[k]; m.n++;
+      if(p.estado === 'liquidado') { m.liq++; return; }
+      var est = a.estadoPorNombre[String(p.nombre||'').trim().toUpperCase()];
+      if(est === 'atrasado' || est === 'vencido') m.prob++; else m.cor++;
+    });
+    set('sc-cohorte-tbody', Object.keys(meses).sort().reverse().map(function(k){
+      var m = meses[k], pp = m.n ? m.prob / m.n * 100 : 0;
+      var lbl = k === 'Sin fecha' ? k : MES[Number(k.slice(5,7))-1] + ' ' + k.slice(0,4);
+      return '<tr><td>' + lbl + '</td><td class="num">' + m.n + '</td><td class="num">' + m.liq + '</td><td class="num">' + m.cor + '</td><td class="num">' + m.prob + '</td><td class="num" style="font-weight:700;color:' + (pp > cfg.alerta ? 'var(--rojo)' : 'var(--texto)') + ';">' + pct(pp) + '</td></tr>';
+    }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--texto2);padding:14px;">Sin datos</td></tr>');
+
+    // Concentración
+    var top = a.deudores.slice().sort(function(x,y){ return y.saldo - x.saldo; });
+    var sobre = top.filter(function(d){ return a.saldoTotal && d.saldo / a.saldoTotal * 100 > cfg.conc; });
+    var lista = sobre.length ? sobre : top.slice(0, 5);
+    set('sc-conc-sub', sobre.length
+      ? sobre.length + ' deudor(es) tienen más del ' + cfg.conc + '% del saldo total'
+      : 'Nadie pasa el ' + cfg.conc + '% del saldo total · estos son los 5 más grandes');
+    set('sc-conc-tbody', lista.map(function(d){
+      var pp = a.saldoTotal ? d.saldo / a.saldoTotal * 100 : 0;
+      return '<tr><td>' + esc(d.nombre) + '</td><td class="mono num">' + money(d.saldo) + '</td><td class="num" style="font-weight:700;color:' + (pp > cfg.conc ? 'var(--rojo)' : 'var(--texto)') + ';">' + pct(pp) + '</td></tr>';
+    }).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--texto2);padding:14px;">Sin préstamos activos</td></tr>');
+  };
 })();
 </script>
 </body></html>
