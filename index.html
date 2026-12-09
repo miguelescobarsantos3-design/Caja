@@ -1909,6 +1909,9 @@ window.addEventListener('unhandledrejection', function(e) {
     <div class="nav-item" onclick="goto('utilidades')">
       <span class="icon">⊞</span> Utilidades
     </div>
+    <div class="nav-item" onclick="goto('reparto')">
+      <span class="icon">÷</span> Reparto utilidades
+    </div>
     <div class="nav-item" onclick="goto('salud')">
       <span class="icon">✚</span> Salud de cartera
     </div>
@@ -3820,6 +3823,37 @@ window.addEventListener('unhandledrejection', function(e) {
 
   <!-- ─── UTILIDADES ─── -->
   <!-- ═══ SALUD DE CARTERA (solo lectura) ═══ -->
+  <div class="content view" id="view-reparto">
+    <style>
+      #view-reparto .rp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
+      #view-reparto td.num, #view-reparto th.num{text-align:right;}
+      #view-reparto .rp-cfg{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;padding:4px 20px 16px;font-size:12px;color:var(--texto2);}
+      #view-reparto .rp-cfg label{display:flex;flex-direction:column;gap:4px;font-weight:600;}
+      #view-reparto .rp-cfg input{padding:6px 8px;border:1px solid var(--gris2);border-radius:6px;font-size:13px;}
+      @media (max-width:768px){ #view-reparto .rp-grid{grid-template-columns:repeat(2,1fr);gap:10px;} #view-reparto .kpi-value{font-size:20px;} }
+    </style>
+    <div class="rp-grid">
+      <div class="kpi kpi-blue"><div class="kpi-accent"></div><div class="kpi-label">Disponible hoy</div><div class="kpi-value mono" id="rp-disp">—</div><div class="kpi-sub" id="rp-pagado-sub"></div></div>
+      <div class="kpi kpi-orange"><div class="kpi-accent"></div><div class="kpi-label">Falta por pagar</div><div class="kpi-value mono" id="rp-porpagar">—</div><div class="kpi-sub" id="rp-porpagar-sub"></div></div>
+      <div class="kpi kpi-green"><div class="kpi-accent"></div><div class="kpi-label">Te sobra</div><div class="kpi-value mono" id="rp-sobra">—</div><div class="kpi-sub">disponible − falta por pagar</div></div>
+      <div class="kpi kpi-yellow"><div class="kpi-accent"></div><div class="kpi-label">Intereses por cobrar</div><div class="kpi-value mono" id="rp-cobrar">—</div><div class="kpi-sub">todavía no entran</div></div>
+    </div>
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header"><div>
+        <div class="card-title">÷ Reparto de utilidades por socio</div>
+        <div class="card-subtitle">Elige la base y el % de cada socio. Los que ya cobraron no vuelven a contar.</div>
+      </div></div>
+      <div class="rp-cfg">
+        <label>% general<input type="number" id="rp-pct" min="0" step="0.5" style="width:80px;" onchange="rpGuardarGeneral()"></label>
+        <label>Promedio calculado hasta<input type="date" id="rp-corte" onchange="rpGuardarGeneral()"></label>
+        <span style="max-width:520px;line-height:1.5;">Saldo de hoy = % sobre lo que tiene ahorrado hoy. Promedio del año = % según lo que tuvo ahorrado cada día, hasta la fecha de corte. Esta configuración se guarda en esta PC.</span>
+      </div>
+      <div style="overflow-x:auto;"><table>
+        <thead><tr><th>Socio</th><th class="num">Ahorro hoy</th><th class="num">Promedio del año</th><th>Base</th><th>%</th><th class="num">Utilidad</th><th>Estado</th></tr></thead>
+        <tbody id="rp-tbody"></tbody>
+      </table></div>
+    </div>
+  </div>
   <div class="content view" id="view-salud">
     <style>
       #view-salud .sc-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
@@ -6332,7 +6366,7 @@ const titulos = {
   dashboard:'Dashboard', pagos:'Registrar pago', socios:'Socios',
   ahorros:'Ahorros', prestamos:'Préstamos', tandas:'Tandas',
   cumple:'Cumpleaños', historial:'Historial', utilidades:'Utilidades',
-  salud:'Salud de cartera'
+  salud:'Salud de cartera', reparto:'Reparto utilidades'
 };
 
 function goto(vista) {
@@ -6361,6 +6395,7 @@ function renderVista(v) {
   else if (v==='historial') renderHistorial('todos');
   else if (v==='utilidades') renderUtilidades();
   else if (v==='salud') { if(typeof renderSaludCartera==='function') renderSaludCartera(); }
+  else if (v==='reparto') { if(typeof renderRepartoUtil==='function') renderRepartoUtil(); }
   else if (v==='cuentas') renderCuentas();
   else if (v==='recibos') renderRecibos('todos');
   else if (v==='pagos') renderPagos();
@@ -17055,7 +17090,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261209-01')
+    navigator.serviceWorker.register('./sw.js?v=20261209-02')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
@@ -18268,6 +18303,171 @@ function _actualizarTablaPreview() {
       return '<tr><td>' + esc(d.nombre) + '</td><td class="mono num">' + money(d.saldo) + '</td><td class="num" style="font-weight:700;color:' + (pp > cfg.conc ? 'var(--rojo)' : 'var(--texto)') + ';">' + pct(pp) + '</td></tr>';
     }).join('') || '<tr><td colspan="3" style="text-align:center;color:var(--texto2);padding:14px;">Sin préstamos activos</td></tr>');
   };
+})();
+</script>
+<script>
+// ══════════════════════════════════════════════════
+// REPARTO DE UTILIDADES — planeador (no modifica datos; la config vive en esta PC)
+// ══════════════════════════════════════════════════
+(function(){
+  var CFG_KEY = 'caja_reparto_cfg';
+  var EXCLUIR = ['UTILIDADES','CUMPLEAÑOS','CUMPLEANOS','TARJETA N U','MERCADO PAGO','CETES','COOPERACIONES','NO IDENTIFICADO','QUINIELA'];
+  function $(id){ return document.getElementById(id); }
+  function r2(n){ return Math.round((Number(n)||0)*100)/100; }
+  function dinero(n){ return '$' + (typeof fmt === 'function' ? fmt(r2(n)) : r2(n).toFixed(2)); }
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function norm(s){ return String(s||'').trim().toUpperCase().replace(/\s+/g,' ').replace(/^#\s*\d+\s+/, ''); }
+  function hoyStr(){ return (typeof fechaLocal === 'function') ? fechaLocal() : new Date().toISOString().slice(0,10); }
+  function dia(f){ var p = String(f).slice(0,10).split('-'); return new Date(+p[0], +p[1]-1, +p[2]); }
+  function dias(a,b){ return Math.round((dia(b) - dia(a)) / 86400000); }
+
+  function cfg(){
+    var c = {};
+    try { c = JSON.parse(localStorage.getItem(CFG_KEY) || '{}') || {}; } catch(e) { c = {}; }
+    if(!(Number(c.pct) >= 0) || c.pct === '' || c.pct == null) c.pct = 10;
+    if(!c.corte) c.corte = new Date().getFullYear() + '-12-15';
+    if(!c.socios) c.socios = { 'MIGUEL ESCOBAR SANTOS': { base:'promedio' } };
+    return c;
+  }
+  function guardarCfg(c){ try { localStorage.setItem(CFG_KEY, JSON.stringify(c)); } catch(e) {} }
+
+  function esExcluido(s){
+    var n = norm(s.nombre);
+    return s.categoria === 'ESP' || s.activo === false || EXCLUIR.indexOf(n) !== -1 || n.indexOf('TANDA') !== -1;
+  }
+
+  // Promedio de ahorro del año según los recibos (saldo después de cada recibo)
+  function calcPromedio(s, corte){
+    var anio = String(corte).slice(0,4), ini = anio + '-01-01';
+    var n = norm(s.nombre), saldo = r2(Number(s.ahorro)||0);
+    var recs = (DB.recibos || []).filter(function(r){
+      return r && (r.tipo === 'ahorro' || r.tipo === 'retiro') && r.estado !== 'cancelado' && norm(r.socio) === n && String(r.fecha||'').slice(0,4) === anio;
+    }).map(function(r){
+      return { f:String(r.fecha).slice(0,10), folio:parseInt(String(r.folio||'').replace(/\D/g,''),10)||0,
+               saldo:Number(r.saldo)||0, mov:(r.tipo === 'ahorro' ? 1 : -1) * (Number(r.monto)||0) };
+    }).sort(function(a,b){ return a.f < b.f ? -1 : a.f > b.f ? 1 : a.folio - b.folio; });
+    var total = Math.max(1, dias(ini, corte));
+    if(!recs.length) return { promedio:saldo, sp:saldo*total, total:total, sinRecibos:true };
+    var inicial = r2(recs[0].saldo - recs[0].mov);
+    // Lo que traía antes del primer recibo: se reparte en quincenas hacia atrás con su cuota
+    var pts = [], resto = inicial, cuota = Number(s.cuota)||0;
+    if(resto > 0 && cuota > 0) {
+      var qs = [];
+      for(var m = 0; m < 12; m++) {
+        var ult = new Date(+anio, m+1, 0).getDate();
+        [15, ult].forEach(function(d){ qs.push(anio + '-' + String(m+1).padStart(2,'0') + '-' + String(d).padStart(2,'0')); });
+      }
+      qs = qs.filter(function(q){ return q < recs[0].f; }).reverse();
+      for(var i = 0; i < qs.length && resto > 0.009; i++) { var a = Math.min(cuota, resto); pts.push({ f:qs[i], a:a }); resto = r2(resto - a); }
+    }
+    if(resto > 0.009 || (resto < 0)) pts.push({ f:ini, a:resto });
+    pts.sort(function(a,b){ return a.f < b.f ? -1 : 1; });
+    var bal = 0, cur = ini, sp = 0;
+    pts.forEach(function(p){ sp += bal * Math.max(0, dias(cur, p.f)); cur = p.f; bal += p.a; });
+    // un saldo por día: el del último recibo de ese día
+    var porDia = {};
+    recs.forEach(function(r){ porDia[r.f] = r.saldo; });
+    Object.keys(porDia).sort().forEach(function(f){
+      if(f > corte) return;
+      sp += bal * Math.max(0, dias(cur, f)); cur = f; bal = porDia[f];
+    });
+    if(cur < corte) sp += saldo * dias(cur, corte);
+    return { promedio:r2(sp/total), sp:sp, total:total };
+  }
+
+  function pagadoA(nombre){
+    var n = norm(nombre);
+    return r2((DB.movimientos || []).filter(function(m){ return m && m.tipo === 'pago_utilidad' && !m.cancelado && norm(m.socio) === n; })
+      .reduce(function(t,m){ return t + Math.abs(Number(m.monto)||0); }, 0));
+  }
+
+  function filas(){
+    var c = cfg();
+    return (DB.socios || []).filter(function(s){ return !esExcluido(s); }).map(function(s){
+      var sc = c.socios[norm(s.nombre)] || {};
+      var base = sc.base === 'promedio' ? 'promedio' : 'saldo';
+      var pct = (sc.pct !== undefined && sc.pct !== null && sc.pct !== '') ? Number(sc.pct) : Number(c.pct);
+      var saldo = r2(Number(s.ahorro)||0);
+      var pr = calcPromedio(s, c.corte);
+      var util = base === 'promedio' ? r2(pr.sp * pct / 100 / 365) : r2(saldo * pct / 100);
+      var pag = pagadoA(s.nombre);
+      return { nombre:s.nombre, key:norm(s.nombre), saldo:saldo, promedio:pr.promedio, base:base, pct:pct, propio:sc.pct !== undefined && sc.pct !== null && sc.pct !== '',
+               util:util, pagado:pag, excluir:!!sc.excluir };
+    }).filter(function(f){ return f.saldo > 0 || f.pagado > 0; })
+      .sort(function(a,b){ return (a.pagado > 0) - (b.pagado > 0) || b.util - a.util; });
+  }
+
+  window.renderRepartoUtil = function(){
+    if(!$('view-reparto')) return;
+    var c = cfg();
+    $('rp-pct').value = c.pct; $('rp-corte').value = c.corte;
+    var tot = {}; try { tot = window.calcularTotalesUtilidades() || {}; } catch(e) {}
+    var disp = (typeof window.utilidadesDisponibles === 'function') ? window.utilidadesDisponibles() : 0;
+    var F = filas(), porPagar = 0, pagadoTot = 0, nPend = 0;
+    F.forEach(function(f){ if(f.pagado > 0) pagadoTot += f.pagado; else if(!f.excluir) { porPagar += f.util; nPend++; } });
+    porPagar = r2(porPagar);
+    var sobra = r2(disp - porPagar);
+    $('rp-disp').textContent = dinero(disp);
+    $('rp-porpagar').textContent = dinero(porPagar);
+    $('rp-porpagar-sub').textContent = nPend + ' socios pendientes';
+    $('rp-sobra').textContent = dinero(sobra);
+    $('rp-sobra').style.color = sobra < 0 ? 'var(--rojo)' : 'var(--verde)';
+    $('rp-cobrar').textContent = dinero(tot.pendiente || 0);
+    $('rp-pagado-sub').textContent = 'Ya pagado este año: ' + dinero(pagadoTot);
+
+    $('rp-tbody').innerHTML = F.map(function(f){
+      var pagado = f.pagado > 0, k = esc(f.key);
+      var est = pagado
+        ? '<span style="color:var(--verde);font-weight:700;">✓ Pagado ' + dinero(f.pagado) + '</span>'
+        : (f.excluir ? '<span style="color:var(--texto2);">No se le paga</span>'
+          : '<button class="btn btn-primary" style="padding:5px 12px;font-size:12px;background:var(--verde);border-color:var(--verde);" onclick="rpPagar(\'' + k + '\')">Pagar</button>');
+      var dis = pagado ? ' disabled' : '';
+      return '<tr' + (pagado || f.excluir ? ' style="opacity:.55;"' : '') + '>'
+        + '<td><strong>' + esc(f.nombre) + '</strong></td>'
+        + '<td class="num mono">' + dinero(f.saldo) + '</td>'
+        + '<td class="num mono">' + dinero(f.promedio) + '</td>'
+        + '<td><select onchange="rpSet(\'' + k + '\',\'base\',this.value)"' + dis + ' style="padding:4px 6px;border:1px solid var(--gris2);border-radius:6px;font-size:12px;">'
+        +   '<option value="saldo"' + (f.base === 'saldo' ? ' selected' : '') + '>Saldo de hoy</option>'
+        +   '<option value="promedio"' + (f.base === 'promedio' ? ' selected' : '') + '>Promedio del año</option></select></td>'
+        + '<td><input type="number" min="0" step="0.5" value="' + f.pct + '" onchange="rpSet(\'' + k + '\',\'pct\',this.value)"' + dis
+        +   ' style="width:62px;padding:4px 6px;border:1px solid var(--gris2);border-radius:6px;font-size:12px;' + (f.propio ? 'font-weight:700;' : '') + '"> %</td>'
+        + '<td class="num mono" style="font-weight:700;">' + dinero(f.util) + '</td>'
+        + '<td style="white-space:nowrap;">' + est
+        + (pagado ? '' : ' <label style="font-size:11px;color:var(--texto2);margin-left:6px;"><input type="checkbox"' + (f.excluir ? ' checked' : '') + ' onchange="rpSet(\'' + k + '\',\'excluir\',this.checked)"> Excluir</label>')
+        + '</td></tr>';
+    }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--texto2);padding:14px;">Sin socios con ahorro</td></tr>';
+  };
+
+  window.rpSet = function(key, campo, valor){
+    var c = cfg(); c.socios[key] = c.socios[key] || {};
+    if(campo === 'pct') c.socios[key].pct = (valor === '' ? null : Number(valor));
+    else c.socios[key][campo] = valor;
+    guardarCfg(c); window.renderRepartoUtil();
+  };
+  window.rpGuardarGeneral = function(){
+    var c = cfg();
+    var p = Number($('rp-pct').value); if(isFinite(p) && p >= 0) c.pct = p;
+    if($('rp-corte').value) c.corte = $('rp-corte').value;
+    guardarCfg(c); window.renderRepartoUtil();
+  };
+  window.rpPagar = function(key){
+    var f = filas().find(function(x){ return x.key === key; });
+    if(!f || typeof window.abrirPagoUtilidades !== 'function') return;
+    window.abrirPagoUtilidades();
+    setTimeout(function(){
+      var s = $('pu-socio'); if(!s) return;
+      s.value = f.nombre; s.dispatchEvent(new Event('input'));
+      if(f.base === 'saldo') { $('pu-pct').value = f.pct; $('pu-pct').dispatchEvent(new Event('input')); }
+      else { $('pu-monto').value = f.util.toFixed(2); $('pu-pct').value = '';
+             $('pu-notas').value = f.pct + '% sobre promedio del año ' + dinero(f.promedio); }
+    }, 80);
+  };
+  // Al registrar o cancelar un pago, refrescar el reparto si está a la vista
+  var _conf = window.confirmarPagoUtilidades;
+  if(typeof _conf === 'function' && !_conf.__conReparto) {
+    var w = function(){ var r = _conf.apply(this, arguments); setTimeout(function(){ if($('view-reparto') && $('view-reparto').classList.contains('active')) window.renderRepartoUtil(); }, 300); return r; };
+    w.__conReparto = true; window.confirmarPagoUtilidades = w;
+  }
 })();
 </script>
 </body></html>
