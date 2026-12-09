@@ -3827,8 +3827,11 @@ window.addEventListener('unhandledrejection', function(e) {
     <style>
       #view-reparto .rp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
       #view-reparto td.num, #view-reparto th.num{text-align:right;}
-      #view-reparto table{min-width:1150px;}
-      #view-reparto td:first-child, #view-reparto th:first-child{white-space:nowrap !important;min-width:260px;overflow:visible !important;text-overflow:clip !important;max-width:none !important;position:sticky;left:0;background:var(--blanco,#fff);z-index:1;}
+      #view-reparto table{min-width:0;width:100%;}
+      #view-reparto th, #view-reparto td{padding:8px 8px !important;}
+      #view-reparto th{font-size:10.5px;}
+      #view-reparto td.chk, #view-reparto th.chk{text-align:center;white-space:nowrap;}
+      #view-reparto td:first-child, #view-reparto th:first-child{white-space:nowrap !important;min-width:220px;overflow:visible !important;text-overflow:clip !important;max-width:none !important;position:sticky;left:0;background:var(--blanco,#fff);z-index:1;}
       #view-reparto td:first-child strong{white-space:nowrap;overflow:visible;text-overflow:clip;}
       #view-reparto td.num{white-space:nowrap;}
       #view-reparto .rp-cfg{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;padding:4px 20px 16px;font-size:12px;color:var(--texto2);}
@@ -3855,7 +3858,7 @@ window.addEventListener('unhandledrejection', function(e) {
         <span style="max-width:520px;line-height:1.5;">Saldo de hoy = % sobre lo que tiene ahorrado hoy. Promedio del año = % según lo que tuvo ahorrado cada día, hasta la fecha de corte. Esta configuración se guarda en esta PC.</span>
       </div>
       <div style="overflow-x:auto;"><table>
-        <thead><tr><th>Socio</th><th class="num">Ahorro hoy</th><th class="num">Promedio del año</th><th>Base</th><th>%</th><th class="num">Utilidad</th><th style="text-align:center;">¿Deja su ahorro<br>para el próximo año?</th><th style="text-align:center;">¿Utilidad a<br>su ahorro?</th><th style="text-align:center;">Utilidad<br>pagada</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Socio</th><th class="num">Ahorro hoy</th><th class="num">Promedio del año</th><th>Base</th><th>%</th><th class="num">Utilidad</th><th class="chk">¿Deja su<br>ahorro?</th><th class="chk">¿Utilidad a<br>su ahorro?</th><th class="chk">Utilidad<br>pagada</th><th class="chk">Excluir</th><th>Estado</th></tr></thead>
         <tbody id="rp-tbody"></tbody>
       </table></div>
     </div>
@@ -17172,7 +17175,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261209-11')
+    navigator.serviceWorker.register('./sw.js?v=20261209-12')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
@@ -18511,21 +18514,20 @@ function _actualizarTablaPreview() {
         + '<td><strong>' + esc(f.nombre) + '</strong></td>'
         + '<td class="num mono">' + dinero(f.saldo) + '</td>'
         + '<td class="num mono">' + dinero(f.promedio) + '</td>'
-        + '<td><select onchange="rpSet(\'' + k + '\',\'base\',this.value)"' + dis + ' style="padding:4px 6px;border:1px solid var(--gris2);border-radius:6px;font-size:12px;">'
+        + '<td><select onchange="rpSet(\'' + k + '\',\'base\',this.value)"' + dis + ' style="max-width:130px;padding:4px 6px;border:1px solid var(--gris2);border-radius:6px;font-size:12px;">'
         +   '<option value="saldo"' + (f.base === 'saldo' ? ' selected' : '') + '>Saldo de hoy</option>'
-        +   '<option value="promedio"' + (f.base === 'promedio' ? ' selected' : '') + '>Promedio del año</option></select></td>'
+        +   '<option value="promedio"' + (f.base === 'promedio' ? ' selected' : '') + '>Promedio año</option></select></td>'
         + '<td><input type="number" min="0" step="0.5" value="' + f.pct + '" onchange="rpSet(\'' + k + '\',\'pct\',this.value)"' + dis
-        +   ' style="width:62px;padding:4px 6px;border:1px solid var(--gris2);border-radius:6px;font-size:12px;' + (f.propio ? 'font-weight:700;' : '') + '"> %</td>'
+        +   ' style="width:52px;padding:4px 6px;border:1px solid var(--gris2);border-radius:6px;font-size:12px;' + (f.propio ? 'font-weight:700;' : '') + '"> %</td>'
         + '<td class="num mono" style="font-weight:700;">' + dinero(f.util) + '</td>'
-        + '<td style="text-align:center;"><input type="checkbox" style="width:18px;height:18px;cursor:pointer;"' + (f.sigue ? ' checked' : '') + ' onchange="rpSet(\'' + k + '\',\'sigue\',this.checked)"></td>'
-        + '<td style="text-align:center;"><input type="checkbox" title="' + (f.sigue ? 'Su utilidad se suma a su ahorro en lugar de pagarse en efectivo' : 'Primero marca que deja su ahorro') + '" style="width:18px;height:18px;cursor:pointer;"'
+        + '<td class="chk"><input type="checkbox" style="width:18px;height:18px;cursor:pointer;"' + (f.sigue ? ' checked' : '') + ' onchange="rpSet(\'' + k + '\',\'sigue\',this.checked)"></td>'
+        + '<td class="chk"><input type="checkbox" title="' + (f.sigue ? 'Su utilidad se suma a su ahorro en lugar de pagarse en efectivo' : 'Primero marca que deja su ahorro') + '" style="width:18px;height:18px;cursor:pointer;"'
         +   (f.reinv ? ' checked' : '') + ((f.sigue && !pagado) ? '' : ' disabled') + ' onchange="rpSet(\'' + k + '\',\'reinv\',this.checked)"></td>'
-        + '<td style="text-align:center;"><input type="checkbox" title="' + (pagado ? 'Ya se le pagó' : 'Marcar para registrar el pago') + '" style="width:18px;height:18px;cursor:pointer;accent-color:var(--verde);"'
+        + '<td class="chk"><input type="checkbox" title="' + (pagado ? 'Ya se le pagó' : 'Marcar para registrar el pago') + '" style="width:18px;height:18px;cursor:pointer;accent-color:var(--verde);"'
         +   (pagado ? ' checked disabled' : (f.excluir ? ' disabled' : ' onchange="if(this.checked){ this.checked=false; rpPagar(\'' + k + '\'); }"')) + '></td>'
-        + '<td style="white-space:nowrap;">' + est
-        + (pagado ? '' : ' <label style="font-size:11px;color:var(--texto2);margin-left:6px;"><input type="checkbox"' + (f.excluir ? ' checked' : '') + ' onchange="rpSet(\'' + k + '\',\'excluir\',this.checked)"> Excluir</label>')
-        + '</td></tr>';
-    }).join('') || '<tr><td colspan="10" style="text-align:center;color:var(--texto2);padding:14px;">' + (q ? 'Ningún socio coincide con la búsqueda' : 'Sin socios con ahorro') + '</td></tr>';
+        + '<td class="chk">' + (pagado ? '' : '<input type="checkbox" title="No pagarle utilidad" style="width:18px;height:18px;cursor:pointer;"' + (f.excluir ? ' checked' : '') + ' onchange="rpSet(\'' + k + '\',\'excluir\',this.checked)">') + '</td>'
+        + '<td style="white-space:nowrap;">' + est + '</td></tr>';
+    }).join('') || '<tr><td colspan="11" style="text-align:center;color:var(--texto2);padding:14px;">' + (q ? 'Ningún socio coincide con la búsqueda' : 'Sin socios con ahorro') + '</td></tr>';
 
     // Quién deja su ahorro, qué utilidad se suma a su ahorro y cuánto sale en efectivo
     var t = { dvN:0, dvAhorro:0, utilEf:0, sqN:0, sqAhorro:0, reinvN:0, reinv:0 };
