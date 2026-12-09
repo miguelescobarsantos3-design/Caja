@@ -3827,6 +3827,10 @@ window.addEventListener('unhandledrejection', function(e) {
     <style>
       #view-reparto .rp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:20px;}
       #view-reparto td.num, #view-reparto th.num{text-align:right;}
+      #view-reparto table{min-width:1150px;}
+      #view-reparto td:first-child, #view-reparto th:first-child{white-space:nowrap !important;min-width:260px;overflow:visible !important;text-overflow:clip !important;max-width:none !important;position:sticky;left:0;background:var(--blanco,#fff);z-index:1;}
+      #view-reparto td:first-child strong{white-space:nowrap;overflow:visible;text-overflow:clip;}
+      #view-reparto td.num{white-space:nowrap;}
       #view-reparto .rp-cfg{display:flex;gap:14px;flex-wrap:wrap;align-items:flex-end;padding:4px 20px 16px;font-size:12px;color:var(--texto2);}
       #view-reparto .rp-cfg label{display:flex;flex-direction:column;gap:4px;font-weight:600;}
       #view-reparto .rp-cfg input{padding:6px 8px;border:1px solid var(--gris2);border-radius:6px;font-size:13px;}
@@ -5906,6 +5910,14 @@ Diana"></textarea>
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <span style="font-size:11px;color:var(--texto2);">Saldo antes del abono</span>
           <span style="font-family:'DM Mono',monospace;font-size:13px;color:var(--texto2);text-decoration:line-through;" id="recibo-saldo-ant">$10,400</span>
+        </div>
+      </div>
+
+      <!-- Utilidad sumada al ahorro: ahorro anterior -->
+      <div id="recibo-row-util-ahorro" style="display:none;margin-bottom:10px;padding:8px 12px;background:var(--gris);border-radius:6px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <span style="font-size:11px;color:var(--texto2);">Ahorro antes de la utilidad</span>
+          <span style="font-family:'DM Mono',monospace;font-size:13px;color:var(--texto2);" id="recibo-util-ahorro-ant">$0</span>
         </div>
       </div>
 
@@ -10434,6 +10446,23 @@ function verReciboAnterior(folio) {
   document.getElementById('recibo-row-total-deuda').style.display = 'none';
   // Pago de utilidades: no mostrar el total disponible de la Caja al ahorrador
   saldoEl.parentElement.style.display = (r.tipo==='pago_utilidad') ? 'none' : '';
+  // ...pero si la utilidad se sumó a su ahorro, mostrar su ahorro actualizado
+  var _rowUA = document.getElementById('recibo-row-util-ahorro');
+  if(_rowUA) _rowUA.style.display = 'none';
+  if(r.tipo === 'pago_utilidad' && r.reinvFolio) {
+    var _ah = (DB.recibos || []).find(function(x){ return x.folio === r.reinvFolio; });
+    if(_ah) {
+      var _tot = Number(_ah.saldo) || 0;
+      if(_rowUA) {
+        _rowUA.style.display = 'block';
+        document.getElementById('recibo-util-ahorro-ant').textContent = '$' + fmt(Math.round((_tot - (Number(r.monto)||0)) * 100) / 100);
+      }
+      document.getElementById('recibo-saldo-label').textContent = 'Total ahorrado (ahorro + utilidad)';
+      saldoEl.textContent = '$' + fmt(_tot);
+      saldoEl.style.color = r.estado === 'cancelado' ? 'var(--gris3)' : 'var(--verde)';
+      saldoEl.parentElement.style.display = '';
+    }
+  }
 
   // Notas / motivo cancelación
   const rn = document.getElementById('recibo-row-notas');
@@ -17132,7 +17161,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261209-07')
+    navigator.serviceWorker.register('./sw.js?v=20261209-09')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
@@ -18553,6 +18582,8 @@ function _actualizarTablaPreview() {
     var cancelado = false;
     try { cancelado = reciboActual && reciboActual.estado === 'cancelado'; } catch(e) {}
     g.style.display = (esUtil && !cancelado) ? 'block' : 'none';
+    var ua = document.getElementById('recibo-row-util-ahorro');
+    if(ua && !esUtil) ua.style.display = 'none';
   }
   function iniciar(){
     var ov = document.getElementById('recibo-overlay'), t = document.getElementById('recibo-tipo');
