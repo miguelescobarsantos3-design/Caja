@@ -3838,6 +3838,7 @@ window.addEventListener('unhandledrejection', function(e) {
       <div class="kpi kpi-green"><div class="kpi-accent"></div><div class="kpi-label">Te sobra</div><div class="kpi-value mono" id="rp-sobra">—</div><div class="kpi-sub">disponible − falta por pagar</div></div>
       <div class="kpi kpi-yellow"><div class="kpi-accent"></div><div class="kpi-label">Intereses por cobrar</div><div class="kpi-value mono" id="rp-cobrar">—</div><div class="kpi-sub">todavía no entran</div></div>
     </div>
+    <div id="rp-sigue" style="display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:20px;"></div>
     <div class="card" style="margin-bottom:20px;">
       <div class="card-header"><div>
         <div class="card-title">÷ Reparto de utilidades por socio</div>
@@ -3846,10 +3847,11 @@ window.addEventListener('unhandledrejection', function(e) {
       <div class="rp-cfg">
         <label>% general<input type="number" id="rp-pct" min="0" step="0.5" style="width:80px;" onchange="rpGuardarGeneral()"></label>
         <label>Promedio calculado hasta<input type="date" id="rp-corte" onchange="rpGuardarGeneral()"></label>
+        <label>Buscar socio<input type="search" id="rp-buscar" placeholder="🔍 Nombre…" autocomplete="off" style="width:200px;" oninput="rpBuscar(this.value)"></label>
         <span style="max-width:520px;line-height:1.5;">Saldo de hoy = % sobre lo que tiene ahorrado hoy. Promedio del año = % según lo que tuvo ahorrado cada día, hasta la fecha de corte. Esta configuración se guarda en esta PC.</span>
       </div>
       <div style="overflow-x:auto;"><table>
-        <thead><tr><th>Socio</th><th class="num">Ahorro hoy</th><th class="num">Promedio del año</th><th>Base</th><th>%</th><th class="num">Utilidad</th><th>Estado</th></tr></thead>
+        <thead><tr><th>Socio</th><th class="num">Ahorro hoy</th><th class="num">Promedio del año</th><th>Base</th><th>%</th><th class="num">Utilidad</th><th style="text-align:center;">¿Deja su ahorro<br>para el próximo año?</th><th style="text-align:center;">¿Utilidad a<br>su ahorro?</th><th style="text-align:center;">Utilidad<br>pagada</th><th>Estado</th></tr></thead>
         <tbody id="rp-tbody"></tbody>
       </table></div>
     </div>
@@ -10409,7 +10411,7 @@ function verReciboAnterior(folio) {
     : r.concepto;
 
   // Movimiento
-  document.getElementById('recibo-mov-label').textContent = movLabels[r.tipo] || 'Monto';
+  document.getElementById('recibo-mov-label').textContent = (r.tipo === 'pago_utilidad' && r.reinvFolio) ? 'Utilidad sumada a tu ahorro' : (movLabels[r.tipo] || 'Monto');
   document.getElementById('recibo-monto').textContent     = '$' + fmt(r.monto);
   document.getElementById('recibo-fecha').textContent     = r.fecha;
   document.getElementById('recibo-concepto').textContent  = r.concepto;
@@ -16942,7 +16944,7 @@ window.guardarConfigT1000 = function() {
     var cuentas = (typeof CUENTAS !== 'undefined') ? Object.keys(CUENTAS) : [];
     var optCtas = cuentas.map(function(k){
       return '<option value="' + esc(k) + '"' + (k === 'efectivo' ? ' selected' : '') + '>' + esc(CUENTAS[k].nombre) + ' (' + dinero(CUENTAS[k].saldo) + ')</option>';
-    }).join('');
+    }).join('') + '<option value="__ahorro">➕ A su ahorro (no sale dinero)</option>';
 
     cerrarModalPago();
     var div = document.createElement('div');
@@ -17018,8 +17020,14 @@ window.guardarConfigT1000 = function() {
       if(_s) notas = pctTxt + '% sobre ' + dinero(Number(_s.ahorro)||0) + ' de ahorro';
     }
     var disp = disponible();
+    var aAhorro = (cuenta === '__ahorro'), socioObj = null;
+    if(aAhorro) {
+      cuenta = '';
+      socioObj = (DB.socios || []).find(function(x){ return String(x.nombre||'').trim().toUpperCase().replace(/\s+/g,' ') === socio; }) || null;
+    }
 
     if(!socio) return error('Escribe a quién se le paga.', 'pu-socio');
+    if(aAhorro && !socioObj) return error('Para sumarlo a su ahorro, elige un socio de la lista.', 'pu-socio');
     if(monto <= 0) return error('Escribe el monto a pagar.', 'pu-monto');
     if(monto > disp + 0.009) return error('El monto es mayor que lo disponible (' + dinero(disp) + ').', 'pu-monto');
     if(typeof CUENTAS !== 'undefined' && CUENTAS[cuenta] && monto > (Number(CUENTAS[cuenta].saldo)||0) + 0.009) {
@@ -17034,11 +17042,26 @@ window.guardarConfigT1000 = function() {
       notas: notas || 'Pago de utilidades', cuenta: cuenta || null, folio: folio
     });
     if(cuenta && typeof actualizarSaldoCuenta === 'function') actualizarSaldoCuenta(cuenta, -monto);
-    DB.recibos.unshift({
+    var reciboPago = {
       folio:folio, tipo:'pago_utilidad', socio:socio, monto:monto, fecha:fecha,
-      concepto:'Pago de utilidades', saldo:dispDespues, notas:notas, cuenta: cuenta || null,
+      concepto: aAhorro ? 'Utilidad sumada a su ahorro' : 'Pago de utilidades', saldo:dispDespues, notas:notas, cuenta: cuenta || null,
       estado:'vigente', fechaEmision: hoy(), motivoCancelacion:''
-    });
+    };
+    DB.recibos.unshift(reciboPago);
+
+    // Utilidad que se queda: depósito a su ahorro (no sale dinero de ninguna cuenta)
+    if(aAhorro && socioObj) {
+      socioObj.ahorro = r2((Number(socioObj.ahorro)||0) + monto);
+      var folioAh = (typeof nuevoFolio === 'function') ? nuevoFolio() : String(Date.now()).slice(-6) + 'A';
+      var notaAh = 'Utilidad sumada a su ahorro · folio #' + folio;
+      DB.movimientos.unshift({ tipo:'ahorro', socio:socioObj.nombre, monto:monto, fecha:fecha, notas:notaAh, cuenta:null, utilFolio:folio });
+      DB.recibos.unshift({
+        folio:folioAh, tipo:'ahorro', socio:'#' + socioObj.id + ' ' + socioObj.nombre, monto:monto, fecha:fecha,
+        concepto:'Utilidad sumada a su ahorro', saldo:socioObj.ahorro, notas:notaAh,
+        estado:'vigente', fechaEmision: hoy(), motivoCancelacion:'', _snapshot:{ socioId: socioObj.id }, utilFolio:folio
+      });
+      reciboPago.reinvFolio = folioAh;
+    }
 
     window.sincronizarAhorradorUtilidades();
     cerrarModalPago();
@@ -17055,7 +17078,25 @@ window.guardarConfigT1000 = function() {
   var _cancelOrig = window.confirmarCancelacion;
   if(typeof _cancelOrig === 'function' && !_cancelOrig.__conPagos) {
     var cw = function(){
+      var rc = null; try { rc = (typeof reciboACancelar !== 'undefined') ? reciboACancelar : null; } catch(e) {}
+      var esRevertir = true; try { esRevertir = (typeof _cancelAccion === 'undefined') || _cancelAccion === 'revertir'; } catch(e) {}
       var r = _cancelOrig.apply(this, arguments);
+      try {
+        var ok = rc && rc.tipo === 'pago_utilidad' && rc.reinvFolio && esRevertir
+          && (DB.recibos || []).some(function(x){ return x.folio === rc.folio && x.estado === 'cancelado'; });
+        if(ok) {
+          var ah = (DB.recibos || []).find(function(x){ return x.folio === rc.reinvFolio && x.estado !== 'cancelado'; });
+          if(ah) {
+            var sid = ah._snapshot && ah._snapshot.socioId;
+            var so = (DB.socios || []).find(function(x){ return x.id === sid; });
+            if(so) so.ahorro = r2((Number(so.ahorro)||0) - (Number(ah.monto)||0));
+            ah.estado = 'cancelado'; ah.motivoCancelacion = 'Se canceló el pago de utilidad #' + rc.folio;
+            var mv = (DB.movimientos || []).find(function(m){ return m.utilFolio === rc.folio && m.tipo === 'ahorro' && !m.cancelado; });
+            if(mv) mv.cancelado = true;
+            if(typeof guardarDatos === 'function') guardarDatos();
+          }
+        }
+      } catch(e) { console.warn('No se pudo revertir el depósito de utilidad', e); }
       try { window.sincronizarAhorradorUtilidades(); pintarPanel(); if(typeof renderAhorros === 'function') renderAhorros(); } catch(e) {}
       return r;
     };
@@ -17091,7 +17132,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261209-03')
+    navigator.serviceWorker.register('./sw.js?v=20261209-07')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
@@ -18393,9 +18434,9 @@ function _actualizarTablaPreview() {
       var util = base === 'promedio' ? r2(pr.sp * pct / 100 / 365) : r2(saldo * pct / 100);
       var pag = pagadoA(s.nombre);
       return { nombre:s.nombre, key:norm(s.nombre), saldo:saldo, promedio:pr.promedio, base:base, pct:pct, propio:sc.pct !== undefined && sc.pct !== null && sc.pct !== '',
-               util:util, pagado:pag, excluir:!!sc.excluir };
+               util:util, pagado:pag, excluir:!!sc.excluir, sigue:!!sc.sigue, reinv:!!sc.sigue && !!sc.reinv };
     }).filter(function(f){ return f.saldo > 0 || f.pagado > 0; })
-      .sort(function(a,b){ return (a.pagado > 0) - (b.pagado > 0) || b.util - a.util; });
+      .sort(function(a,b){ return String(a.nombre).localeCompare(String(b.nombre), 'es'); });
   }
 
   window.renderRepartoUtil = function(){
@@ -18416,7 +18457,10 @@ function _actualizarTablaPreview() {
     $('rp-cobrar').textContent = dinero(tot.pendiente || 0);
     $('rp-pagado-sub').textContent = 'Ya pagado este año: ' + dinero(pagadoTot);
 
-    $('rp-tbody').innerHTML = F.map(function(f){
+    var q = norm(window._rpBuscar || '');
+    if($('rp-buscar') && $('rp-buscar').value !== (window._rpBuscar || '')) $('rp-buscar').value = window._rpBuscar || '';
+    var V = q ? F.filter(function(f){ return f.key.indexOf(q) !== -1; }) : F;
+    $('rp-tbody').innerHTML = V.map(function(f){
       var pagado = f.pagado > 0, k = esc(f.key);
       var est = pagado
         ? '<span style="color:var(--verde);font-weight:700;">✓ Pagado ' + dinero(f.pagado) + '</span>'
@@ -18433,12 +18477,37 @@ function _actualizarTablaPreview() {
         + '<td><input type="number" min="0" step="0.5" value="' + f.pct + '" onchange="rpSet(\'' + k + '\',\'pct\',this.value)"' + dis
         +   ' style="width:62px;padding:4px 6px;border:1px solid var(--gris2);border-radius:6px;font-size:12px;' + (f.propio ? 'font-weight:700;' : '') + '"> %</td>'
         + '<td class="num mono" style="font-weight:700;">' + dinero(f.util) + '</td>'
+        + '<td style="text-align:center;"><input type="checkbox" style="width:18px;height:18px;cursor:pointer;"' + (f.sigue ? ' checked' : '') + ' onchange="rpSet(\'' + k + '\',\'sigue\',this.checked)"></td>'
+        + '<td style="text-align:center;"><input type="checkbox" title="' + (f.sigue ? 'Su utilidad se suma a su ahorro en lugar de pagarse en efectivo' : 'Primero marca que deja su ahorro') + '" style="width:18px;height:18px;cursor:pointer;"'
+        +   (f.reinv ? ' checked' : '') + ((f.sigue && !pagado) ? '' : ' disabled') + ' onchange="rpSet(\'' + k + '\',\'reinv\',this.checked)"></td>'
+        + '<td style="text-align:center;"><input type="checkbox" title="' + (pagado ? 'Ya se le pagó' : 'Marcar para registrar el pago') + '" style="width:18px;height:18px;cursor:pointer;accent-color:var(--verde);"'
+        +   (pagado ? ' checked disabled' : (f.excluir ? ' disabled' : ' onchange="if(this.checked){ this.checked=false; rpPagar(\'' + k + '\'); }"')) + '></td>'
         + '<td style="white-space:nowrap;">' + est
         + (pagado ? '' : ' <label style="font-size:11px;color:var(--texto2);margin-left:6px;"><input type="checkbox"' + (f.excluir ? ' checked' : '') + ' onchange="rpSet(\'' + k + '\',\'excluir\',this.checked)"> Excluir</label>')
         + '</td></tr>';
-    }).join('') || '<tr><td colspan="7" style="text-align:center;color:var(--texto2);padding:14px;">Sin socios con ahorro</td></tr>';
+    }).join('') || '<tr><td colspan="10" style="text-align:center;color:var(--texto2);padding:14px;">' + (q ? 'Ningún socio coincide con la búsqueda' : 'Sin socios con ahorro') + '</td></tr>';
+
+    // Quién deja su ahorro, qué utilidad se suma a su ahorro y cuánto sale en efectivo
+    var t = { dvN:0, dvAhorro:0, utilEf:0, sqN:0, sqAhorro:0, reinvN:0, reinv:0 };
+    F.forEach(function(f){
+      var u = (f.pagado > 0 || f.excluir) ? 0 : f.util;
+      if(f.sigue) {
+        t.sqN++; t.sqAhorro += f.saldo;
+        if(f.reinv) { t.reinv += u; if(u > 0) t.reinvN++; } else t.utilEf += u;
+      } else {
+        if(f.saldo > 0) { t.dvN++; t.dvAhorro += f.saldo; }
+        t.utilEf += u;
+      }
+    });
+    var efectivo = r2(t.dvAhorro + t.utilEf);
+    $('rp-sigue').innerHTML =
+        '<div class="kpi kpi-orange"><div class="kpi-accent"></div><div class="kpi-label">Total a entregar</div>'
+      + '<div class="kpi-value mono">' + dinero(efectivo) + '</div><div class="kpi-sub">por efectivo o transferencia · ahorro a devolver ' + dinero(t.dvAhorro) + ' (' + t.dvN + ' socios) + utilidad a entregar ' + dinero(t.utilEf) + '</div></div>'
+      + '<div class="kpi kpi-green"><div class="kpi-accent"></div><div class="kpi-label">Se queda en la Caja para el próximo año</div>'
+      + '<div class="kpi-value mono">' + dinero(t.sqAhorro + t.reinv) + '</div><div class="kpi-sub">Ahorro ' + dinero(t.sqAhorro) + ' (' + t.sqN + ' socios) + utilidad sumada al ahorro ' + dinero(t.reinv) + ' (' + t.reinvN + ')</div></div>';
   };
 
+  window.rpBuscar = function(v){ window._rpBuscar = v || ''; window.renderRepartoUtil(); };
   window.rpSet = function(key, campo, valor){
     var c = cfg(); c.socios[key] = c.socios[key] || {};
     if(campo === 'pct') c.socios[key].pct = (valor === '' ? null : Number(valor));
@@ -18461,6 +18530,7 @@ function _actualizarTablaPreview() {
       if(f.base === 'saldo') { $('pu-pct').value = f.pct; $('pu-pct').dispatchEvent(new Event('input')); }
       else { $('pu-monto').value = f.util.toFixed(2); $('pu-pct').value = '';
              $('pu-notas').value = f.pct + '% sobre promedio del año ' + dinero(f.promedio); }
+      if(f.reinv && $('pu-cuenta')) $('pu-cuenta').value = '__ahorro';
     }, 80);
   };
   // Al registrar o cancelar un pago, refrescar el reparto si está a la vista
