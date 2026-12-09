@@ -3859,6 +3859,17 @@ window.addEventListener('unhandledrejection', function(e) {
         <tbody id="rp-tbody"></tbody>
       </table></div>
     </div>
+    <div class="card" style="margin-bottom:20px;">
+      <div class="card-header"><div>
+        <div class="card-title">🧾 Pagos de utilidades hechos y revisión</div>
+        <div class="card-subtitle">Avisa si una utilidad salió de una cuenta y además se sumó al ahorro del socio</div>
+      </div></div>
+      <div id="rp-rev-alerta" style="padding:0 20px;"></div>
+      <div style="overflow-x:auto;"><table>
+        <thead><tr><th>Folio</th><th>Fecha</th><th>Socio</th><th class="num">Utilidad</th><th>Cómo se pagó</th><th>Revisión</th></tr></thead>
+        <tbody id="rp-rev-tbody"></tbody>
+      </table></div>
+    </div>
   </div>
   <div class="content view" id="view-salud">
     <style>
@@ -17161,7 +17172,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261209-10')
+    navigator.serviceWorker.register('./sw.js?v=20261209-11')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
@@ -18534,7 +18545,49 @@ function _actualizarTablaPreview() {
       + '<div class="kpi-value mono">' + dinero(efectivo) + '</div><div class="kpi-sub">por efectivo o transferencia · ahorro a devolver ' + dinero(t.dvAhorro) + ' (' + t.dvN + ' socios) + utilidad a entregar ' + dinero(t.utilEf) + '</div></div>'
       + '<div class="kpi kpi-green"><div class="kpi-accent"></div><div class="kpi-label">Se queda en la Caja para el próximo año</div>'
       + '<div class="kpi-value mono">' + dinero(t.sqAhorro + t.reinv) + '</div><div class="kpi-sub">Ahorro ' + dinero(t.sqAhorro) + ' (' + t.sqN + ' socios) + utilidad sumada al ahorro ' + dinero(t.reinv) + ' (' + t.reinvN + ')</div></div>';
+    try { pintarRevision(); } catch(e) { console.warn('revision reparto', e); }
   };
+
+  function pintarRevision(){
+    if(!$('rp-rev-tbody')) return;
+    var c = cfg(); c.revisados = c.revisados || {};
+    var recs = DB.recibos || [], movs = DB.movimientos || [];
+    var pagos = movs.filter(function(m){ return m && m.tipo === 'pago_utilidad' && !m.cancelado; })
+      .sort(function(a,b){ return String(b.fecha||'').localeCompare(String(a.fecha||'')) || String(b.folio||'').localeCompare(String(a.folio||'')); });
+    var pend = 0;
+    $('rp-rev-tbody').innerHTML = pagos.map(function(m){
+      var r = recs.find(function(x){ return x.folio === m.folio; }) || {};
+      var monto = Math.abs(Number(m.monto)||0), n = norm(m.socio);
+      var como, rev = '<span style="color:var(--verde);">✓ Cuadra</span>';
+      if(r.reinvFolio) {
+        como = '➕ Sumada a su ahorro (#' + esc(r.reinvFolio) + ')';
+      } else {
+        var cta = m.cuenta && typeof CUENTAS !== 'undefined' && CUENTAS[m.cuenta] ? CUENTAS[m.cuenta].nombre : (m.cuenta || '—');
+        como = esc(cta);
+        // ¿También se depositó ese monto a su ahorro el mismo día?
+        var doble = m.cuenta && movs.some(function(x){
+          return x && x.tipo === 'ahorro' && !x.cancelado && !x.utilFolio && norm(x.socio) === n
+            && x.fecha === m.fecha && Math.abs((Number(x.monto)||0) - monto) < 0.01;
+        });
+        if(doble) {
+          var k = esc(String(m.folio));
+          if(c.revisados[m.folio]) rev = '<span style="color:var(--texto2);">Ajustado en Cuentas ✓</span>';
+          else {
+            pend++;
+            rev = '<span style="color:var(--naranja);font-weight:700;">⚠️ Salió de ' + esc(cta) + ' y también se sumó a su ahorro</span>'
+              + ' <label style="font-size:11px;color:var(--texto2);margin-left:6px;white-space:nowrap;"><input type="checkbox" onchange="rpRevisado(\'' + k + '\',this.checked)"> Ya lo ajusté</label>';
+          }
+        }
+      }
+      return '<tr><td><span class="mono font-bold" style="cursor:pointer;color:var(--azul);" onclick="verReciboAnterior(\'' + esc(m.folio) + '\')">#' + esc(m.folio) + '</span></td>'
+        + '<td>' + esc(m.fecha) + '</td><td><strong style="white-space:nowrap;">' + esc(m.socio) + '</strong></td>'
+        + '<td class="num mono">' + dinero(monto) + '</td><td>' + como + '</td><td>' + rev + '</td></tr>';
+    }).join('') || '<tr><td colspan="6" style="text-align:center;color:var(--texto2);padding:14px;">Todavía no hay pagos de utilidades</td></tr>';
+    $('rp-rev-alerta').innerHTML = pend
+      ? '<div style="padding:10px 14px;margin-bottom:12px;border-radius:10px;background:#fff4e5;color:#8a4b00;font-size:13px;font-weight:600;line-height:1.5;">⚠️ ' + pend + ' pago(s) salieron de una cuenta y además se sumaron al ahorro del socio. Si el dinero no salió de esa cuenta, haz un ajuste en Cuentas y cuadre y marca "Ya lo ajusté".</div>'
+      : '';
+  }
+  window.rpRevisado = function(folio, v){ var c = cfg(); c.revisados = c.revisados || {}; if(v) c.revisados[folio] = true; else delete c.revisados[folio]; guardarCfg(c); pintarRevision(); };
 
   window.rpBuscar = function(v){ window._rpBuscar = v || ''; window.renderRepartoUtil(); };
   window.rpSet = function(key, campo, valor){
