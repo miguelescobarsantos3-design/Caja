@@ -17161,7 +17161,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261209-09')
+    navigator.serviceWorker.register('./sw.js?v=20261209-10')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
@@ -18578,10 +18578,13 @@ function _actualizarTablaPreview() {
     var tipo = '';
     try { tipo = (typeof reciboActual !== 'undefined' && reciboActual) ? reciboActual.tipo : ''; } catch(e) {}
     var titulo = (document.getElementById('recibo-tipo') || {}).textContent || '';
+    var ligado = false;
+    try { ligado = !!(reciboActual && reciboActual.utilFolio); } catch(e) {}
     var esUtil = tipo === 'pago_utilidad' || /utilidades/i.test(titulo);
+    var conGracias = esUtil || ligado;
     var cancelado = false;
     try { cancelado = reciboActual && reciboActual.estado === 'cancelado'; } catch(e) {}
-    g.style.display = (esUtil && !cancelado) ? 'block' : 'none';
+    g.style.display = (conGracias && !cancelado) ? 'block' : 'none';
     var ua = document.getElementById('recibo-row-util-ahorro');
     if(ua && !esUtil) ua.style.display = 'none';
   }
