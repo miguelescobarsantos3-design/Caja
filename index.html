@@ -16919,10 +16919,13 @@ window.guardarConfigT1000 = function() {
       + '<label style="font-size:12px;font-weight:700;">Pagado a</label>'
       + '<input id="pu-socio" list="pu-socios-lista" autocomplete="off" placeholder="Nombre del socio" style="' + inp + 'text-transform:uppercase;margin:4px 0 12px;">'
       + '<datalist id="pu-socios-lista">' + socios.map(function(n){ return '<option value="' + esc(n) + '">'; }).join('') + '</datalist>'
+      + '<div id="pu-ahorro-info" style="display:none;margin:-4px 0 12px;padding:9px 12px;background:var(--gris,#f4f4f4);border-radius:8px;font-size:13px;"></div>'
       + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">'
+      +   '<div><label style="font-size:12px;font-weight:700;">% de utilidad</label><input id="pu-pct" type="text" inputmode="decimal" autocomplete="off" placeholder="Ej. 10" style="' + inp + 'margin-top:4px;"></div>'
       +   '<div><label style="font-size:12px;font-weight:700;">Monto</label><input id="pu-monto" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" style="' + inp + 'margin-top:4px;"></div>'
-      +   '<div><label style="font-size:12px;font-weight:700;">Fecha</label><input id="pu-fecha" type="date" value="' + hoy() + '" style="' + inp + 'margin-top:4px;"></div>'
       + '</div>'
+      + '<label style="font-size:12px;font-weight:700;display:block;margin-top:12px;">Fecha</label>'
+      + '<input id="pu-fecha" type="date" value="' + hoy() + '" style="' + inp + 'margin-top:4px;">'
       + '<label style="font-size:12px;font-weight:700;display:block;margin-top:12px;">Sale de la cuenta</label>'
       + '<select id="pu-cuenta" style="' + inp + 'margin-top:4px;">' + optCtas + '</select>'
       + '<label style="font-size:12px;font-weight:700;display:block;margin-top:12px;">Notas (opcional)</label>'
@@ -16934,6 +16937,35 @@ window.guardarConfigT1000 = function() {
       + '</div></div>';
     div.addEventListener('click', function(e){ if(e.target === div) cerrarModalPago(); });
     document.body.appendChild(div);
+
+    // Ahorro del socio y cálculo automático por %
+    function num(v){ return parseFloat(String(v||'').replace(/[^\d.]/g,'')) || 0; }
+    function socioSel(){
+      var n = String(($('pu-socio')||{}).value || '').trim().toUpperCase().replace(/\s+/g,' ');
+      if(!n) return null;
+      return (DB.socios || []).find(function(x){ return String(x.nombre||'').trim().toUpperCase().replace(/\s+/g,' ') === n; }) || null;
+    }
+    function ahorroSel(){ var x = socioSel(); return x ? r2(Number(x.ahorro)||0) : 0; }
+    function pintarAhorro(){
+      var box = $('pu-ahorro-info'), x = socioSel();
+      if(!String(($('pu-socio')||{}).value || '').trim()) { box.style.display = 'none'; return; }
+      box.style.display = 'block';
+      box.innerHTML = x
+        ? 'Tiene ahorrado: <strong class="mono" style="color:var(--verde);">' + dinero(ahorroSel()) + '</strong>'
+        : '<span style="color:var(--texto2);">Elige un socio de la lista para ver su ahorro.</span>';
+    }
+    function calcMonto(){
+      var pct = num($('pu-pct').value), a = ahorroSel();
+      if(pct > 0 && a > 0) $('pu-monto').value = r2(a * pct / 100).toFixed(2);
+    }
+    function calcPct(){
+      var m = num($('pu-monto').value), a = ahorroSel();
+      $('pu-pct').value = (m > 0 && a > 0) ? String(r2(m / a * 100)) : '';
+    }
+    $('pu-socio').addEventListener('input', function(){ pintarAhorro(); calcMonto(); });
+    $('pu-socio').addEventListener('change', function(){ pintarAhorro(); calcMonto(); });
+    $('pu-pct').addEventListener('input', calcMonto);
+    $('pu-monto').addEventListener('input', calcPct);
     setTimeout(function(){ var el=$('pu-socio'); if(el) el.focus(); }, 50);
   };
 
@@ -16944,6 +16976,11 @@ window.guardarConfigT1000 = function() {
     var fecha  = String(($('pu-fecha')||{}).value || '') || hoy();
     var cuenta = String(($('pu-cuenta')||{}).value || '');
     var notas  = String(($('pu-notas')||{}).value || '').trim();
+    var pctTxt = String(($('pu-pct')||{}).value || '').replace(/[^\d.]/g,'');
+    if(!notas && parseFloat(pctTxt) > 0) {
+      var _s = (DB.socios || []).find(function(x){ return String(x.nombre||'').trim().toUpperCase().replace(/\s+/g,' ') === socio; });
+      if(_s) notas = pctTxt + '% sobre ' + dinero(Number(_s.ahorro)||0) + ' de ahorro';
+    }
     var disp = disponible();
 
     if(!socio) return error('Escribe a quién se le paga.', 'pu-socio');
@@ -17018,7 +17055,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261204-03')
+    navigator.serviceWorker.register('./sw.js?v=20261209-01')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
