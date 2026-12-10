@@ -5209,6 +5209,7 @@ window.addEventListener('unhandledrejection', function(e) {
       <div id="ec-creditos-wrap" style="margin-bottom:14px;">
         <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--texto2);margin-bottom:8px;padding-bottom:4px;border-bottom:1px solid var(--gris2);">📋 Créditos otorgados</div>
         <div id="ec-creditos-body"></div>
+        <div id="ec-creditos-hint" style="font-size:11px;color:var(--texto2);margin-top:4px;">Toca un crédito para ver su detalle y anotaciones.</div>
       </div>
 
       <!-- Sección historial de pagos -->
@@ -5582,6 +5583,11 @@ window.addEventListener('unhandledrejection', function(e) {
           <option value="unico">Pago único</option>
         </select>
       </div>
+    </div>
+
+    <div class="form-group">
+      <label>Anotaciones</label>
+      <textarea id="epr-anotaciones" rows="3" placeholder="Comentarios, acuerdos, avales, motivo, etc." style="width:100%;resize:vertical;font-family:inherit;font-size:13px;padding:8px 10px;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);box-sizing:border-box;"></textarea>
     </div>
 
     <div style="background:var(--amarillo-claro,#fffbeb);border:1.5px solid var(--amarillo,#f59e0b);border-radius:var(--radio-sm);padding:10px 14px;font-size:12px;color:var(--texto2);margin-bottom:4px;">
@@ -6711,6 +6717,7 @@ function abrirEstadoCuentaAhorro(socioId) {
   document.getElementById('ec-ahorro-wrap').style.display = 'none';
   // Ocultar botones de préstamo
   document.querySelector('#modal-estado-cuenta .btn-primary').style.display = 'none'; // WhatsApp
+  var _ecHintA=document.getElementById('ec-creditos-hint'); if(_ecHintA) _ecHintA.style.display='none';
   document.getElementById('modal-estado-cuenta').classList.add('open');
 }
 
@@ -9653,9 +9660,9 @@ function abrirEstadoCuenta(prestamoId) {
     const pag0  = pr0.pagado || 0;
     const pct0  = cap0 > 0 ? Math.min(100, Math.round(pag0 / cap0 * 100)) : 0;
     creditosBody.innerHTML = `
-      <div style="background:var(--gris);border-radius:var(--radio-sm);padding:12px;display:flex;justify-content:space-between;align-items:center;">
+      <div onclick="abrirDetallePrestamo(${pr0.id})" title="Ver detalle y anotaciones" style="cursor:pointer;background:var(--gris);border-radius:var(--radio-sm);padding:12px;display:flex;justify-content:space-between;align-items:center;">
         <div>
-          <div style="font-size:11px;color:var(--texto2);margin-bottom:2px;">Crédito #${String(pr0.id).padStart(3,'0')} · ${pr0.fecha||'Sin fecha'}</div>
+          <div style="font-size:11px;color:var(--texto2);margin-bottom:2px;">Crédito #${String(pr0.id).padStart(3,'0')} · ${pr0.fecha||'Sin fecha'}${pr0.anotaciones?' · 📝':''} <span style="color:var(--azul);font-weight:600;">· Ver detalle ›</span></div>
           <div style="font-family:'DM Mono',monospace;font-size:15px;font-weight:700;">$${fmt(cap0)}</div>
         </div>
         <div style="text-align:right;">
@@ -9679,8 +9686,8 @@ function abrirEstadoCuenta(prestamoId) {
             ${todos.map((pr,i) => {
               const cap = pr.capital||pr.monto||0;
               const liq = pr.estado==='liquidado';
-              return `<tr style="${i%2===0?'':'background:var(--gris);'}${liq?'opacity:0.5;':''}">
-                <td style="padding:7px 10px;font-family:'DM Mono',monospace;font-weight:600;">#${String(pr.id).padStart(3,'0')}</td>
+              return `<tr onclick="abrirDetallePrestamo(${pr.id})" title="Ver detalle y anotaciones" style="cursor:pointer;${i%2===0?'':'background:var(--gris);'}${liq?'opacity:0.5;':''}">
+                <td style="padding:7px 10px;font-family:'DM Mono',monospace;font-weight:600;">#${String(pr.id).padStart(3,'0')}${pr.anotaciones?' 📝':''} <span style="color:var(--azul);font-family:inherit;">›</span></td>
                 <td style="padding:7px 10px;color:var(--texto2);">${pr.fecha||'—'}</td>
                 <td style="padding:7px 10px;text-align:right;font-family:'DM Mono',monospace;">$${fmt(cap)}</td>
                 <td style="padding:7px 10px;text-align:right;font-family:'DM Mono',monospace;color:var(--verde);">$${fmt(pr.pagado||0)}</td>
@@ -9761,6 +9768,7 @@ function abrirEstadoCuenta(prestamoId) {
     ahorroWrap.style.display = 'none';
   }
 
+  var _ecHint=document.getElementById('ec-creditos-hint'); if(_ecHint) _ecHint.style.display='';
   document.getElementById('modal-estado-cuenta').classList.add('open');
 }
 function compartirEstadoCuentaWA() {
@@ -14064,6 +14072,7 @@ function abrirEditarPrestamo(id) {
   document.getElementById('epr-estado').value    = p.estado || 'activo';
   if(document.getElementById('epr-fecha')) document.getElementById('epr-fecha').value = p.fecha ? String(p.fecha).slice(0,10) : '';
   if(document.getElementById('epr-freq'))  document.getElementById('epr-freq').value  = p.freq || 'quincenal';
+  if(document.getElementById('epr-anotaciones')) document.getElementById('epr-anotaciones').value = p.anotaciones || '';
   document.getElementById('modal-editar-prestamo').classList.add('open');
 }
 
@@ -14092,6 +14101,11 @@ function guardarEdicionPrestamo() {
   const _eprQ = document.getElementById('epr-freq');
   if(_eprF && _eprF.value) p.fecha = _eprF.value;
   if(_eprQ && _eprQ.value && (p.freq || _eprF && _eprF.value)) p.freq = _eprQ.value;
+  const _eprA = document.getElementById('epr-anotaciones');
+  if(_eprA) {
+    const _nuevaA = _eprA.value.trim();
+    if(_nuevaA !== (p.anotaciones || '')) { p.anotaciones = _nuevaA; p.anotacionesFecha = fechaLocal(); }
+  }
 
   cerrarModal('modal-editar-prestamo');
   if(document.getElementById('view-salud') && document.getElementById('view-salud').classList.contains('active') && typeof renderSaludCartera === 'function') renderSaludCartera();
@@ -14272,6 +14286,91 @@ function elegirPrestamoParaEditar(nombre, idModalCerrar) {
 
   overlay.appendChild(box);
   document.body.appendChild(overlay);
+}
+
+// ══════════════════════════════════════════════════
+// DETALLE DE PRÉSTAMO + ANOTACIONES (desde Estado de cuenta)
+// ══════════════════════════════════════════════════
+function abrirDetallePrestamo(id) {
+  var p = DB.prestamos.find(function(x){ return x.id === id; });
+  if(!p) return;
+  var prev = document.getElementById('_detalle-prestamo');
+  if(prev) prev.remove();
+
+  var cap  = p.capital || p.monto || 0;
+  var pag  = p.pagado || 0;
+  var pend = p.pendiente || 0;
+  var pct  = cap > 0 ? Math.min(100, Math.round(pag / cap * 100)) : 0;
+  var liq  = p.estado === 'liquidado';
+  var freqTxt = {quincenal:'Quincenal', mensual:'Mensual', semanal:'Semanal', unico:'Pago único'}[p.freq] || (p.freq || '—');
+
+  function fila(lbl, val, color) {
+    return '<div style="display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-bottom:1px solid #eee;font-size:13px;">'
+      + '<span style="color:#6b7280;">' + lbl + '</span>'
+      + '<span style="font-weight:600;text-align:right;' + (color ? 'color:' + color + ';' : 'color:#111;') + '">' + val + '</span></div>';
+  }
+
+  var overlay = document.createElement('div');
+  overlay.id = '_detalle-prestamo';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.65);z-index:19999;display:flex;align-items:center;justify-content:center;padding:12px;';
+  overlay.addEventListener('click', function(e){ if(e.target === overlay) overlay.remove(); });
+
+  var box = document.createElement('div');
+  box.style.cssText = 'background:#ffffff;border-radius:16px;padding:22px;max-width:440px;width:100%;box-shadow:0 24px 64px rgba(0,0,0,0.35);max-height:90vh;overflow-y:auto;';
+  box.innerHTML =
+      '<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:4px;">'
+    +   '<h3 style="margin:0;font-size:17px;color:#111;">Préstamo #' + String(p.id).padStart(3,'0') + '</h3>'
+    +   '<span style="font-size:11px;font-weight:700;padding:3px 10px;border-radius:20px;' + (liq ? 'background:#dcfce7;color:#166534;' : 'background:#fff3e0;color:#e65100;') + '">' + (liq ? '✓ Liquidado' : 'Activo') + '</span>'
+    + '</div>'
+    + '<p style="margin:0 0 14px;font-size:13px;color:#6b7280;">' + esc(p.nombre) + '</p>'
+    + fila('Fecha de otorgamiento', esc(p.fecha || 'Sin fecha'))
+    + fila('Frecuencia de pago', esc(freqTxt))
+    + fila('Capital otorgado', '$' + fmt(cap))
+    + fila('Total pagado', '$' + fmt(pag), '#0f7a5a')
+    + fila('Saldo pendiente', pend > 0 ? '$' + fmt(pend) : '✓ $0', pend > 0 ? '#e65100' : '#0f7a5a')
+    + fila('Avance', pct + '%')
+    + (p.notas ? '<div style="margin-top:12px;font-size:12px;color:#6b7280;">Motivo / nota al otorgar</div>'
+        + '<div style="font-size:13px;color:#111;background:#f9fafb;border-radius:8px;padding:8px 10px;margin-top:4px;">' + esc(p.notas) + '</div>' : '')
+    + '<div style="margin-top:14px;font-size:12px;font-weight:700;color:#374151;">📝 Anotaciones</div>'
+    + '<textarea id="_dp-anotaciones" rows="5" placeholder="Escribe comentarios de este préstamo: acuerdos, avales, promesas de pago, etc." '
+    +   'style="width:100%;margin-top:6px;resize:vertical;font-family:inherit;font-size:13px;padding:9px 10px;border:1.5px solid #d1d5db;border-radius:10px;box-sizing:border-box;"></textarea>'
+    + '<div id="_dp-anot-fecha" style="font-size:11px;color:#9ca3af;margin-top:3px;">' + (p.anotacionesFecha ? 'Última modificación: ' + esc(p.anotacionesFecha) : '') + '</div>'
+    + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap;">'
+    +   '<button id="_dp-cerrar" style="padding:9px 16px;border:1.5px solid #d1d5db;background:#fff;border-radius:10px;cursor:pointer;font-size:13px;color:#374151;">Cerrar</button>'
+    +   '<button id="_dp-editar" style="padding:9px 16px;border:1.5px solid #d1d5db;background:#fff;border-radius:10px;cursor:pointer;font-size:13px;color:#374151;">✏️ Editar préstamo</button>'
+    +   '<button id="_dp-guardar" style="padding:9px 16px;border:none;background:#0f7a5a;color:#fff;border-radius:10px;cursor:pointer;font-size:13px;font-weight:600;">Guardar anotaciones</button>'
+    + '</div>';
+
+  overlay.appendChild(box);
+  document.body.appendChild(overlay);
+
+  var ta = document.getElementById('_dp-anotaciones');
+  ta.value = p.anotaciones || '';
+
+  document.getElementById('_dp-cerrar').onclick = function(){ overlay.remove(); };
+  document.getElementById('_dp-editar').onclick = function(){
+    overlay.remove();
+    cerrarModal('modal-estado-cuenta');
+    setTimeout(function(){ abrirEditarPrestamo(p.id); }, 150);
+  };
+  document.getElementById('_dp-guardar').onclick = function(){
+    var nueva = ta.value.trim();
+    if(nueva !== (p.anotaciones || '')) {
+      p.anotaciones = nueva;
+      p.anotacionesFecha = fechaLocal();
+      if(typeof guardarDatos === 'function') guardarDatos({render:false, firebase:true});
+      else {
+        if(typeof guardarEnLocal === 'function') guardarEnLocal();
+        if(typeof guardarEnFirebase === 'function') guardarEnFirebase();
+      }
+    }
+    overlay.remove();
+    // Refrescar el estado de cuenta para mostrar el ícono 📝
+    if(_ecPrestamoActual && document.getElementById('modal-estado-cuenta').classList.contains('open')) {
+      abrirEstadoCuenta(_ecPrestamoActual.id);
+    }
+  };
+  setTimeout(function(){ ta.focus(); }, 50);
 }
 
 function editarDesdeEC() {
