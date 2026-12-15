@@ -17110,6 +17110,7 @@ window.guardarConfigT1000 = function() {
         + '<div style="font-size:13px;margin:8px 0;line-height:1.7;">' + nombres + ' participantes · aporte ' + dinero(h.montoAporte) + '<br>'
         + 'Aportado: <strong>' + dinero(h.aportado) + '</strong> · Entregado: <strong>' + dinero(h.entregado) + '</strong> (' + (h.entregas||[]).length + ' entregas)</div>'
         + '<table style="width:100%;font-size:12px;border-collapse:collapse;">' + filas + '</table>'
+        + (h.abierto ? '' : '<div style="text-align:right;margin-top:8px;"><button class="btn btn-sm" style="background:#7c3aed;color:#fff;" onclick="reabrirCicloTanda(\'' + tipo + '\',' + h.ciclo + ')">📂 Reabrir ciclo ' + h.ciclo + ' para seguir aportando</button></div>')
         + '</details>';
     });
     html += '<div style="text-align:right;margin-top:8px;"><button class="btn btn-secondary" onclick="cerrarModalCiclo()">Cerrar</button></div>';
@@ -17415,6 +17416,18 @@ window.guardarConfigT1000 = function() {
     h.abierto = false;
     h.cierre = hoy();
     guardar(tipo);
+  };
+
+  // ── Reabrir un ciclo ya cerrado (desde "Ciclos anteriores") ──
+  window.reabrirCicloTanda = function(tipo, ciclo){
+    if(!puedeEditar()) return;
+    var h = getCiclo(tipo, ciclo); if(!h) return;
+    if(!confirm('¿Reabrir el Ciclo ' + ciclo + ' de la ' + nombreTanda(tipo) + '?\n\nAparecerá un recuadro morado en la pantalla de la tanda para registrar aportes y entregas pendientes. El ciclo actual no se toca.')) return;
+    h.abierto = true;
+    h.cierre = '';
+    if(typeof cerrarModalCiclo === 'function') cerrarModalCiclo();
+    guardar(tipo);
+    try { goto(tipo === 't300' ? 'tanda300' : 'tanda1000'); } catch(e){}
   };
 
   setTimeout(function(){ try { pintar('t300'); pintar('t1000'); } catch(e){} }, 700);
