@@ -17124,6 +17124,41 @@ window.guardarConfigT1000 = function() {
   function esc(v){ return String(v == null ? '' : v).replace(/[&<>"]/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
   function hoy(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
 
+  // Saldo promedio diario del socio del 1 de enero a la fecha de corte.
+  // Parte del ahorro actual y descuenta los movimientos del año para saber
+  // con cuánto empezó; los días antes de entrar cuentan con saldo 0.
+  function saldoPromedioAnual(socioObj, fechaCorte){
+    if(!socioObj) return 0;
+    var corte = String(fechaCorte || hoy());
+    var anio = corte.slice(0,4), ini = anio + '-01-01';
+    var nom = String(socioObj.nombre||'').trim().toUpperCase().replace(/\s+/g,' ');
+    function nomMov(v){ return String(v||'').replace(/^#\d+\s+/,'').trim().toUpperCase().replace(/\s+/g,' '); }
+    var movs = (DB.movimientos || []).filter(function(m){
+      return m && !m.cancelado && (m.tipo === 'ahorro' || m.tipo === 'retiro')
+        && nomMov(m.socio) === nom && String(m.fecha||'') >= ini;
+    }).map(function(m){
+      var v = Math.abs(Number(m.monto)||0);
+      return { f: String(m.fecha), d: m.tipo === 'retiro' ? -v : v };
+    });
+    var neto = movs.reduce(function(a,x){ return a + x.d; }, 0);
+    var saldo = Math.max(0, (Number(socioObj.ahorro)||0) - neto);   // saldo al 1 de enero
+    var dia = function(f){ return Date.UTC(+f.slice(0,4), +f.slice(5,7)-1, +f.slice(8,10)) / 86400000; };
+    var d0 = dia(ini), dC = dia(corte), totalDias = dC - d0 + 1;
+    if(totalDias <= 0) return r2(saldo);
+    var porDia = {};
+    movs.forEach(function(x){ if(x.f <= corte) porDia[x.f] = (porDia[x.f]||0) + x.d; });
+    var fechas = Object.keys(porDia).sort(), acum = 0, prev = d0;
+    fechas.forEach(function(f){
+      var df = dia(f);
+      acum += saldo * (df - prev);
+      saldo = Math.max(0, saldo + porDia[f]);
+      prev = df;
+    });
+    acum += saldo * (dC - prev + 1);
+    return r2(acum / totalDias);
+  }
+  window.saldoPromedioAnualSocio = saldoPromedioAnual;
+
   function pagosUtil(){
     return (DB.movimientos || []).filter(function(m){ return m && m.tipo === 'pago_utilidad' && !m.cancelado; });
   }
@@ -17237,26 +17272,31 @@ window.guardarConfigT1000 = function() {
       return (DB.socios || []).find(function(x){ return String(x.nombre||'').trim().toUpperCase().replace(/\s+/g,' ') === n; }) || null;
     }
     function ahorroSel(){ var x = socioSel(); return x ? r2(Number(x.ahorro)||0) : 0; }
+    function promSel(){ var x = socioSel(); return x ? saldoPromedioAnual(x, ($('pu-fecha')||{}).value) : 0; }
     function pintarAhorro(){
       var box = $('pu-ahorro-info'), x = socioSel();
       if(!String(($('pu-socio')||{}).value || '').trim()) { box.style.display = 'none'; return; }
       box.style.display = 'block';
+      var anioP = String(($('pu-fecha')||{}).value || hoy()).slice(0,4);
       box.innerHTML = x
         ? 'Tiene ahorrado: <strong class="mono" style="color:var(--verde);">' + dinero(ahorroSel()) + '</strong>'
+          + '<br>Saldo promedio ' + anioP + ': <strong class="mono" style="color:var(--azul,#2563eb);">' + dinero(promSel()) + '</strong>'
+          + ' <span style="color:var(--texto2);font-size:12px;">(el % se calcula sobre este)</span>'
         : '<span style="color:var(--texto2);">Elige un socio de la lista para ver su ahorro.</span>';
     }
     function calcMonto(){
-      var pct = num($('pu-pct').value), a = ahorroSel();
+      var pct = num($('pu-pct').value), a = promSel();
       if(pct > 0 && a > 0) $('pu-monto').value = r2(a * pct / 100).toFixed(2);
     }
     function calcPct(){
-      var m = num($('pu-monto').value), a = ahorroSel();
+      var m = num($('pu-monto').value), a = promSel();
       $('pu-pct').value = (m > 0 && a > 0) ? String(r2(m / a * 100)) : '';
     }
     $('pu-socio').addEventListener('input', function(){ pintarAhorro(); calcMonto(); });
     $('pu-socio').addEventListener('change', function(){ pintarAhorro(); calcMonto(); });
     $('pu-pct').addEventListener('input', calcMonto);
     $('pu-monto').addEventListener('input', calcPct);
+    $('pu-fecha').addEventListener('change', function(){ pintarAhorro(); calcMonto(); });
     setTimeout(function(){ var el=$('pu-socio'); if(el) el.focus(); }, 50);
   };
 
@@ -17270,7 +17310,7 @@ window.guardarConfigT1000 = function() {
     var pctTxt = String(($('pu-pct')||{}).value || '').replace(/[^\d.]/g,'');
     if(!notas && parseFloat(pctTxt) > 0) {
       var _s = (DB.socios || []).find(function(x){ return String(x.nombre||'').trim().toUpperCase().replace(/\s+/g,' ') === socio; });
-      if(_s) notas = pctTxt + '% sobre ' + dinero(Number(_s.ahorro)||0) + ' de ahorro';
+      if(_s) notas = pctTxt + '% sobre saldo promedio ' + String(fecha).slice(0,4) + ' de ' + dinero(saldoPromedioAnual(_s, fecha));
     }
     var disp = disponible();
     var aAhorro = (cuenta === '__ahorro'), socioObj = null;
@@ -17347,6 +17387,22 @@ window.guardarConfigT1000 = function() {
             var mv = (DB.movimientos || []).find(function(m){ return m.utilFolio === rc.folio && m.tipo === 'ahorro' && !m.cancelado; });
             if(mv) mv.cancelado = true;
             if(typeof guardarDatos === 'function') guardarDatos();
+          }
+        }
+        // Si se canceló el depósito al ahorro, cancelar también su pago de utilidades
+        var okAh = rc && rc.tipo === 'ahorro' && rc.utilFolio && esRevertir
+          && (DB.recibos || []).some(function(x){ return x.folio === rc.folio && x.estado === 'cancelado'; });
+        if(okAh) {
+          var pg = (DB.recibos || []).find(function(x){ return x.folio === rc.utilFolio && x.tipo === 'pago_utilidad' && x.estado !== 'cancelado'; });
+          if(pg) {
+            pg.estado = 'cancelado'; pg.motivoCancelacion = 'Se canceló su depósito al ahorro #' + rc.folio;
+            var mp = (DB.movimientos || []).find(function(m){ return m.tipo === 'pago_utilidad' && m.folio === pg.folio && !m.cancelado; });
+            if(mp) {
+              mp.cancelado = true;
+              if(mp.cuenta && typeof actualizarSaldoCuenta === 'function') actualizarSaldoCuenta(mp.cuenta, Math.abs(Number(mp.monto)||0));
+            }
+            if(typeof guardarDatos === 'function') guardarDatos();
+            if(typeof toast === 'function') toast('↩️ También se canceló el pago de utilidades #' + pg.folio);
           }
         }
       } catch(e) { console.warn('No se pudo revertir el depósito de utilidad', e); }
