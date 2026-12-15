@@ -17281,15 +17281,15 @@ window.guardarConfigT1000 = function() {
       box.innerHTML = x
         ? 'Tiene ahorrado: <strong class="mono" style="color:var(--verde);">' + dinero(ahorroSel()) + '</strong>'
           + '<br>Saldo promedio ' + anioP + ': <strong class="mono" style="color:var(--azul,#2563eb);">' + dinero(promSel()) + '</strong>'
-          + ' <span style="color:var(--texto2);font-size:12px;">(el % se calcula sobre este)</span>'
+          + ' <span style="color:var(--texto2);font-size:12px;">(solo para la leyenda del recibo)</span>'
         : '<span style="color:var(--texto2);">Elige un socio de la lista para ver su ahorro.</span>';
     }
     function calcMonto(){
-      var pct = num($('pu-pct').value), a = promSel();
+      var pct = num($('pu-pct').value), a = ahorroSel();
       if(pct > 0 && a > 0) $('pu-monto').value = r2(a * pct / 100).toFixed(2);
     }
     function calcPct(){
-      var m = num($('pu-monto').value), a = promSel();
+      var m = num($('pu-monto').value), a = ahorroSel();
       $('pu-pct').value = (m > 0 && a > 0) ? String(r2(m / a * 100)) : '';
     }
     $('pu-socio').addEventListener('input', function(){ pintarAhorro(); calcMonto(); });
@@ -17309,8 +17309,12 @@ window.guardarConfigT1000 = function() {
     var notas  = String(($('pu-notas')||{}).value || '').trim();
     var pctTxt = String(($('pu-pct')||{}).value || '').replace(/[^\d.]/g,'');
     if(!notas && parseFloat(pctTxt) > 0) {
+      // El monto se calcula sobre el ahorro actual; la leyenda expresa ese
+      // mismo monto como % del saldo promedio del año.
       var _s = (DB.socios || []).find(function(x){ return String(x.nombre||'').trim().toUpperCase().replace(/\s+/g,' ') === socio; });
-      if(_s) notas = pctTxt + '% sobre saldo promedio ' + String(fecha).slice(0,4) + ' de ' + dinero(saldoPromedioAnual(_s, fecha));
+      var _prom = _s ? saldoPromedioAnual(_s, fecha) : 0;
+      if(_s && _prom > 0) notas = String(r2(monto / _prom * 100)) + '% sobre saldo promedio ' + String(fecha).slice(0,4) + ' de ' + dinero(_prom);
+      else if(_s) notas = pctTxt + '% sobre ' + dinero(Number(_s.ahorro)||0) + ' de ahorro';
     }
     var disp = disponible();
     var aAhorro = (cuenta === '__ahorro'), socioObj = null;
