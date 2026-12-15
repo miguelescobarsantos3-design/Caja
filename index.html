@@ -16950,11 +16950,7 @@ window.guardarConfigT1000 = function() {
     var ciclo = Number(t.ciclo || 1);
     var monto = t.montoAporte || (tipo === 't300' ? 300 : 1000);
 
-    if(Math.abs(fondo) >= 0.01) {
-      alert('⚠️ No se puede cerrar todavía.\n\nLa ' + nombreTanda(tipo) + ' tiene ' + dinero(fondo) + ' en el fondo.\n'
-        + 'Primero entrega o ajusta ese dinero para que el fondo quede en $0.00.');
-      return;
-    }
+    var conFondo = Math.abs(fondo) >= 0.01;
 
     var pendientes = [];
     if(tipo === 't300') {
@@ -16979,8 +16975,8 @@ window.guardarConfigT1000 = function() {
       : '<label style="font-size:12px;font-weight:700;">Participantes (orden de turno)</label><textarea id="ciclo-p" rows="10" style="width:100%;font-family:DM Mono,monospace;font-size:12px;border:1.5px solid var(--gris2);border-radius:8px;padding:8px;">' + esc((window.T1000_P||[]).join('\n')) + '</textarea>';
 
     abrirModal(
-      '<h3 style="margin:0 0 4px;font-size:18px;">🔄 Cerrar ' + nombreTanda(tipo) + ' e iniciar una nueva</h3>'
-      + '<p style="margin:0 0 14px;font-size:13px;color:var(--texto2);">Ciclo ' + ciclo + ' se archiva completo → arranca el <strong>Ciclo ' + (ciclo+1) + '</strong> en ceros.</p>'
+      '<h3 style="margin:0 0 4px;font-size:18px;">🔄 Iniciar nueva ' + nombreTanda(tipo) + '</h3>'
+      + '<p style="margin:0 0 14px;font-size:13px;color:var(--texto2);">Arranca el <strong>Ciclo ' + (ciclo+1) + '</strong> en ceros. El ciclo ' + ciclo + ' se guarda completo (cerrado o abierto, tú eliges).</p>'
       + '<div style="background:var(--gris,#f4f4f4);border-radius:10px;padding:12px 14px;font-size:13px;margin-bottom:12px;line-height:1.7;">'
       +   '<strong>Resumen del ciclo ' + ciclo + '</strong><br>'
       +   'Inicio: ' + fechaMx(inicioDe(t)) + ' · Aportes: ' + (t.movimientos||[]).length + ' (' + dinero(aportado) + ')<br>'
@@ -16989,6 +16985,11 @@ window.guardarConfigT1000 = function() {
       + (pendientes.length
           ? '<div style="background:#fff3e0;border:1.5px solid #ff9800;border-radius:10px;padding:10px 14px;font-size:12px;margin-bottom:12px;"><strong style="color:#e65100;">⚠️ ' + pendientes.length + ' turno(s) sin marcar como cobrado:</strong><br>' + esc(pendientes.join(', ')) + '</div>'
           : '')
+      + '<label style="display:flex;gap:8px;align-items:flex-start;background:rgba(124,58,237,0.08);border:1.5px solid #7c3aed;border-radius:10px;padding:10px 14px;font-size:13px;margin-bottom:12px;cursor:pointer;">'
+      +   '<input type="checkbox" id="ciclo-dejar-abierto" ' + ((conFondo || pendientes.length) ? 'checked ' : '') + (conFondo ? 'disabled ' : '') + 'style="width:17px;height:17px;margin-top:2px;">'
+      +   '<span><strong>Dejar el ciclo ' + ciclo + ' abierto</strong> (no cerrarlo)<br><span style="font-size:12px;color:var(--texto2);">Podrás seguir registrando aportes y entregas del ciclo ' + ciclo + ' en un recuadro dentro de la misma pantalla, y cerrarlo cuando termine.'
+      +   (conFondo ? ' <strong style="color:#e65100;">Obligatorio: tiene ' + dinero(fondo) + ' en el fondo.</strong>' : '') + '</span></span>'
+      + '</label>'
       + '<p style="font-size:12px;color:var(--texto2);margin:0 0 10px;">Revisa la lista para la nueva tanda: quita, agrega o cambia el orden (un nombre por línea).</p>'
       + camposPart
       + '<div style="margin-top:12px;"><label style="font-size:12px;font-weight:700;">Aporte por quincena</label> '
@@ -17000,7 +17001,7 @@ window.guardarConfigT1000 = function() {
       + '</div>'
       + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">'
       +   '<button class="btn btn-secondary" onclick="cerrarModalCiclo()">Cancelar</button>'
-      +   '<button class="btn btn-primary" style="background:#7c3aed;border-color:#7c3aed;" onclick="confirmarNuevaTanda(\'' + tipo + '\')">Cerrar ciclo ' + ciclo + ' e iniciar ' + (ciclo+1) + '</button>'
+      +   '<button class="btn btn-primary" style="background:#7c3aed;border-color:#7c3aed;" onclick="confirmarNuevaTanda(\'' + tipo + '\')">Iniciar ciclo ' + (ciclo+1) + '</button>'
       + '</div>'
     );
   };
@@ -17027,6 +17028,14 @@ window.guardarConfigT1000 = function() {
       if(p.length < 2) { alert('La tanda necesita al menos 2 participantes.'); return; }
     }
 
+    var _cbAb = $('ciclo-dejar-abierto');
+    var dejarAbierto = !!(_cbAb && _cbAb.checked);
+    var _tPrev = getT(tipo);
+    if(!dejarAbierto && Math.abs(suma(_tPrev.movimientos) - suma(_tPrev.entregas)) >= 0.01) {
+      alert('⚠️ El ciclo actual tiene dinero en el fondo. Marca "Dejar el ciclo abierto" o entrega ese dinero primero.');
+      return;
+    }
+
     // 1) Respaldo automático
     try { if(typeof descargarRespaldo === 'function') descargarRespaldo(); } catch(e) {}
 
@@ -17042,8 +17051,10 @@ window.guardarConfigT1000 = function() {
       aportado: aportado,
       entregado: entregado,
       movimientos: JSON.parse(JSON.stringify(t.movimientos || [])),
-      entregas: JSON.parse(JSON.stringify(t.entregas || []))
+      entregas: JSON.parse(JSON.stringify(t.entregas || [])),
+      abierto: dejarAbierto
     };
+    if(dejarAbierto) archivo.cierre = '';
     if(tipo === 't300') { archivo.g1 = (window.T300_G1||[]).slice(); archivo.g2 = (window.T300_G2||[]).slice(); }
     else { archivo.participantes = (window.T1000_P||[]).slice(); }
     t.historial = (t.historial || []).filter(function(h){ return h && Number(h.ciclo) !== ciclo; });
@@ -17072,7 +17083,7 @@ window.guardarConfigT1000 = function() {
     if(typeof guardarDatos === 'function') guardarDatos({render:true, firebase:true, fuente:'nueva-' + tipo});
     if(tipo === 't300' && typeof renderTanda300 === 'function') renderTanda300();
     if(tipo === 't1000' && typeof renderTanda1000 === 'function') renderTanda1000();
-    alert('✅ ' + nombreTanda(tipo) + ': Ciclo ' + ciclo + ' archivado.\nYa puedes registrar aportes del Ciclo ' + (ciclo+1) + '.');
+    alert('✅ ' + nombreTanda(tipo) + ': Ciclo ' + ciclo + (dejarAbierto ? ' sigue ABIERTO (recuadro morado en la pantalla).' : ' archivado.') + '\nYa puedes registrar aportes del Ciclo ' + (ciclo+1) + '.');
   };
 
   // ── Ver ciclos anteriores ──
@@ -17095,7 +17106,7 @@ window.guardarConfigT1000 = function() {
         return '<tr><td style="padding:3px 8px;">' + esc(k) + '</td><td style="padding:3px 8px;text-align:right;font-family:DM Mono,monospace;">' + dinero(aportePor[k]) + '</td></tr>';
       }).join('');
       html += '<details style="border:1px solid var(--gris2);border-radius:10px;padding:10px 14px;margin-bottom:10px;">'
-        + '<summary style="cursor:pointer;font-weight:700;">Ciclo ' + h.ciclo + ' · ' + fechaMx(h.inicio) + ' → ' + fechaMx(h.cierre) + '</summary>'
+        + '<summary style="cursor:pointer;font-weight:700;">Ciclo ' + h.ciclo + ' · ' + fechaMx(h.inicio) + ' → ' + (h.abierto ? '<span style="color:#7c3aed;">ABIERTO</span>' : fechaMx(h.cierre)) + '</summary>'
         + '<div style="font-size:13px;margin:8px 0;line-height:1.7;">' + nombres + ' participantes · aporte ' + dinero(h.montoAporte) + '<br>'
         + 'Aportado: <strong>' + dinero(h.aportado) + '</strong> · Entregado: <strong>' + dinero(h.entregado) + '</strong> (' + (h.entregas||[]).length + ' entregas)</div>'
         + '<table style="width:100%;font-size:12px;border-collapse:collapse;">' + filas + '</table>'
@@ -17109,6 +17120,306 @@ window.guardarConfigT1000 = function() {
 })();
 </script>
 
+
+<script>
+// ═══════════════════════════════════════════════════════
+// CICLO ANTERIOR ABIERTO — dic 2026
+// Permite iniciar la tanda nueva sin cerrar la anterior. El ciclo viejo se
+// guarda en t.historial con abierto:true y aquí se le pueden seguir
+// registrando aportes y entregas hasta cerrarlo definitivamente.
+// ═══════════════════════════════════════════════════════
+(function(){
+  function $(id){ return document.getElementById(id); }
+  function r2(n){ return Math.round((Number(n)||0)*100)/100; }
+  function dinero(n){ return '$' + (typeof fmt === 'function' ? fmt(r2(n)) : r2(n).toFixed(2)); }
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function hoy(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+  function suma(arr){ return (arr||[]).reduce(function(s,x){ return s + (Number(x.monto)||0); }, 0); }
+  function getT(tipo){ return tipo === 't300' ? window.getTanda300() : window.getTanda1000(); }
+  function nombreTanda(tipo){ return tipo === 't300' ? 'Tanda $300' : 'Tanda $1,000'; }
+  function puedeEditar(){
+    if(typeof modoRutaActivo === 'function' && modoRutaActivo()) { alert('🛵 Estás en MODO RUTA. Hazlo en la PC (Maestro).'); return false; }
+    if(typeof cajaModoMaestro === 'function' && !cajaModoMaestro()) { alert('🔒 Este equipo está en solo lectura. Hazlo en la PC en modo MAESTRO.'); return false; }
+    return true;
+  }
+  function abiertos(tipo){
+    var t = tipo === 't300' ? DB.tanda300 : DB.tanda1000;
+    return ((t && t.historial) || []).filter(function(h){ return h && h.abierto; }).sort(function(a,b){ return a.ciclo - b.ciclo; });
+  }
+  function getCiclo(tipo, ciclo){
+    var t = getT(tipo);
+    return (t.historial || []).find(function(h){ return h && Number(h.ciclo) === Number(ciclo); });
+  }
+  function grupos(tipo, h){
+    return tipo === 't300' ? [{g:1, lista:h.g1||[]}, {g:2, lista:h.g2||[]}] : [{g:0, lista:h.participantes||[]}];
+  }
+  function recalc(h){ h.aportado = r2(suma(h.movimientos)); h.entregado = r2(suma(h.entregas)); return r2(h.aportado - h.entregado); }
+  function aportadoDe(tipo, h, g, i){
+    var lista = grupos(tipo, h).find(function(x){ return x.g === g; }).lista;
+    var n = lista[i];
+    return (h.movimientos||[]).reduce(function(s,m){
+      if(tipo === 't300') return s + (Number(m.grupo) === g && m.aportante === n ? (Number(m.monto)||0) : 0);
+      if(m.aportanteIdx !== undefined && m.aportanteIdx !== null) return s + (Number(m.aportanteIdx) === i ? (Number(m.monto)||0) : 0);
+      return s + (m.aportante === n && lista.indexOf(n) === i ? (Number(m.monto)||0) : 0);
+    }, 0);
+  }
+  function entregaDe(h, g, turno){
+    return (h.entregas||[]).find(function(e){ return Number(e.turno) === turno && (!g || Number(e.grupo) === g); });
+  }
+  function fondoAbiertos(tipo){ return abiertos(tipo).reduce(function(s,h){ return s + recalc(h); }, 0); }
+  window.fondoCiclosAbiertos = fondoAbiertos;
+
+  function guardar(tipo){
+    if(tipo === 't300') DB.tanda300 = getT('t300'); else DB.tanda1000 = getT('t1000');
+    try { if(typeof sincronizarSociosTandasConFondos === 'function') sincronizarSociosTandasConFondos(); } catch(e){}
+    if(tipo === 't300' && typeof renderTanda300 === 'function') renderTanda300();
+    if(tipo === 't1000' && typeof renderTanda1000 === 'function') renderTanda1000();
+    if(typeof guardarDatos === 'function') guardarDatos({firebase:true, fuente:'abierto-' + tipo});
+    else { if(typeof guardarEnLocal==='function') guardarEnLocal(); if(typeof guardarEnFirebase==='function') guardarEnFirebase(); }
+  }
+
+  // ── El socio especial TANDA 300 / TANDA 1000 incluye el dinero de ciclos abiertos ──
+  function ajustarSocioEspecial(){
+    [['t300','TANDA 300'],['t1000','TANDA 1000']].forEach(function(p){
+      var extra = fondoAbiertos(p[0]);
+      if(!extra) return;
+      var t = p[0] === 't300' ? DB.tanda300 : DB.tanda1000;
+      var base = t ? suma(t.movimientos) - suma(t.entregas) : 0;
+      var s = (DB.socios||[]).find(function(x){ return String(x.nombre||'').trim().toUpperCase() === p[1]; });
+      if(s) s.ahorro = r2(base + extra);
+    });
+  }
+  var _sinc = window.sincronizarSociosTandasConFondos;
+  if(typeof _sinc === 'function' && !_sinc.__conAbiertos) {
+    var ws = function(){ var r = _sinc.apply(this, arguments); try { ajustarSocioEspecial(); } catch(e){} return r; };
+    ws.__conAbiertos = true;
+    window.sincronizarSociosTandasConFondos = ws;
+  }
+
+  // ── Panel en la vista de la tanda ──
+  function caja(tipo){
+    var id = tipo + '-abierto-box';
+    var el = $(id);
+    if(el) return el;
+    var vista = $(tipo === 't300' ? 'view-tanda300' : 'view-tanda1000');
+    if(!vista) return null;
+    el = document.createElement('div'); el.id = id; el.style.marginBottom = '16px';
+    var ref = tipo === 't300' ? $('t300-huerfanos-box') : (($('t1000-tabla')||{}).parentNode);
+    if(ref && ref.parentNode === vista) vista.insertBefore(el, ref); else vista.appendChild(el);
+    return el;
+  }
+  function pintar(tipo){
+    var box = caja(tipo); if(!box) return;
+    var lista = abiertos(tipo);
+    if(!lista.length){ box.innerHTML = ''; return; }
+    box.innerHTML = lista.map(function(h){
+      var fondo = recalc(h);
+      var monto = Number(h.montoAporte) || (tipo === 't300' ? 300 : 1000);
+      var tablas = grupos(tipo, h).map(function(gr){
+        var n = gr.lista.length;
+        var filas = gr.lista.map(function(nom, i){
+          var ap = aportadoDe(tipo, h, gr.g, i);
+          var esperado = (n - 1) * monto;
+          var falta = Math.max(0, esperado - ap);
+          var ent = entregaDe(h, gr.g, i+1);
+          return '<tr>'
+            + '<td style="padding:4px 8px;font-size:12px;color:var(--texto2);">' + (i+1) + '</td>'
+            + '<td style="padding:4px 8px;font-size:13px;font-weight:600;">' + esc(nom) + '</td>'
+            + '<td style="padding:4px 8px;text-align:right;font-family:DM Mono,monospace;font-size:12px;color:var(--verde);">' + dinero(ap) + '</td>'
+            + '<td style="padding:4px 8px;text-align:right;font-family:DM Mono,monospace;font-size:12px;color:' + (falta>0?'var(--rojo)':'var(--texto2)') + ';">' + (falta>0 ? 'debe ' + dinero(falta) : '✓') + '</td>'
+            + '<td style="padding:4px 8px;">' + (ent ? '<span class="badge badge-green">✓ Cobró</span>' : '<span class="badge badge-orange">Pendiente</span>') + '</td>'
+            + '<td style="padding:4px 8px;text-align:right;white-space:nowrap;">'
+            +   '<button class="btn btn-secondary btn-sm" onclick="abiertoAporte(\'' + tipo + '\',' + h.ciclo + ',' + gr.g + ',' + i + ')">+ Aporte</button> '
+            +   '<button class="btn btn-sm" style="background:rgba(26,122,90,0.15);color:var(--verde);" onclick="abiertoEntrega(\'' + tipo + '\',' + h.ciclo + ',' + gr.g + ',' + (i+1) + ')">' + (ent ? '↩ Desmarcar' : '✓ Entregar') + '</button>'
+            + '</td></tr>';
+        }).join('');
+        return '<div style="flex:1;min-width:300px;">'
+          + (gr.g ? '<div style="font-weight:700;font-size:13px;margin:6px 0;">Grupo ' + gr.g + '</div>' : '')
+          + '<div class="table-wrapper"><table style="width:100%;border-collapse:collapse;min-width:520px;">' + filas + '</table></div></div>';
+      }).join('');
+      return '<details open style="border:2px solid #7c3aed;border-radius:12px;padding:12px 16px;background:rgba(124,58,237,0.04);margin-bottom:10px;">'
+        + '<summary style="cursor:pointer;font-weight:700;color:#7c3aed;font-size:14px;">📂 Ciclo ' + h.ciclo + ' — sigue abierto · Fondo ' + dinero(fondo)
+        +   ' · Aportado ' + dinero(h.aportado) + ' · Entregado ' + dinero(h.entregado) + ' (' + (h.entregas||[]).length + ' entregas)</summary>'
+        + '<div style="font-size:12px;color:var(--texto2);margin:8px 0;">Aquí registras lo que falta del ciclo ' + h.ciclo + '. El ciclo actual de arriba no se toca. Aporte por quincena: ' + dinero(monto) + '.</div>'
+        + '<div style="display:flex;gap:16px;flex-wrap:wrap;">' + tablas + '</div>'
+        + '<div style="text-align:right;margin-top:10px;"><button class="btn btn-sm" style="background:#7c3aed;color:#fff;" onclick="abiertoCerrar(\'' + tipo + '\',' + h.ciclo + ')">🔒 Cerrar ciclo ' + h.ciclo + ' definitivamente</button></div>'
+        + '</details>';
+    }).join('');
+  }
+  window.pintarCiclosAbiertos = pintar;
+
+  ['300','1000'].forEach(function(n){
+    var nombre = 'renderTanda' + n;
+    var orig = window[nombre];
+    if(typeof orig !== 'function' || orig.__conAbiertos) return;
+    var w = function(){ var r = orig.apply(this, arguments); try { ajustarSocioEspecial(); pintar('t' + n); } catch(e){ console.warn(e); } return r; };
+    w.__conAbiertos = true; w.__conCiclo = true;
+    window[nombre] = w;
+  });
+
+  // ── Modal propio ──
+  function modal(html){
+    cerrarM();
+    var div = document.createElement('div');
+    div.id = 'modal-ciclo-abierto';
+    div.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px;';
+    div.innerHTML = '<div style="background:var(--blanco,#fff);color:var(--texto,#111);border-radius:14px;max-width:520px;width:100%;max-height:90vh;overflow:auto;padding:22px;box-shadow:0 20px 50px rgba(0,0,0,0.3);">' + html + '</div>';
+    div.addEventListener('click', function(e){ if(e.target === div) cerrarM(); });
+    document.body.appendChild(div);
+  }
+  function cerrarM(){ var m = $('modal-ciclo-abierto'); if(m) m.remove(); }
+  window.cerrarModalAbierto = cerrarM;
+  function cuentasHtml(){
+    return (typeof opcionesCuentasCajaHTML === 'function') ? opcionesCuentasCajaHTML()
+      : '<option value="efectivo">Efectivo / Caja chica</option><option value="bbva">BBVA</option><option value="nu">Nu banco</option><option value="mp">Mercado Pago</option><option value="bnmx">Banamex</option>';
+  }
+  var inp = 'width:100%;padding:8px 10px;border:1.5px solid var(--gris2);border-radius:8px;font-size:14px;';
+
+  // ── Aporte a un ciclo abierto ──
+  window.abiertoAporte = function(tipo, ciclo, g, i){
+    if(!puedeEditar()) return;
+    var h = getCiclo(tipo, ciclo); if(!h) return;
+    var lista = grupos(tipo, h).find(function(x){ return x.g === g; }).lista;
+    var nom = lista[i];
+    var monto = Number(h.montoAporte) || (tipo === 't300' ? 300 : 1000);
+    var turnos = lista.map(function(c, k){
+      if(k === i) return '';
+      var pagado = (h.movimientos||[]).reduce(function(s,m){
+        var mismoAp = tipo === 't300' ? (m.aportante === nom && Number(m.grupo) === g)
+          : ((m.aportanteIdx !== undefined && m.aportanteIdx !== null) ? Number(m.aportanteIdx) === i : m.aportante === nom);
+        var mismoTurno = tipo === 't300' ? m.cobrador === c : Number(m.idx) === k;
+        return s + (mismoAp && mismoTurno ? (Number(m.monto)||0) : 0);
+      }, 0);
+      var cubierto = pagado >= monto;
+      return '<label style="display:flex;gap:6px;align-items:center;padding:4px 6px;border-radius:6px;font-size:12px;background:' + (cubierto ? 'rgba(10,74,42,0.08)' : 'var(--gris)') + ';">'
+        + '<input type="checkbox" class="ab-turno" data-k="' + k + '" ' + (cubierto ? 'disabled checked' : '') + '> T' + (k+1) + ' ' + esc(c)
+        + (cubierto ? ' <span style="color:var(--verde);">(pagado)</span>' : (pagado > 0 ? ' <span style="color:var(--naranja);">(pagó ' + dinero(pagado) + ')</span>' : ''))
+        + '</label>';
+    }).join('');
+    modal('<h3 style="margin:0 0 4px;">+ Aporte · ' + nombreTanda(tipo) + ' · Ciclo ' + ciclo + '</h3>'
+      + '<p style="margin:0 0 12px;font-size:13px;color:var(--texto2);"><strong>' + esc(nom) + '</strong>' + (g ? ' (Grupo ' + g + ')' : '') + ' — marca los turnos que paga</p>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-bottom:12px;">' + turnos + '</div>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">'
+      +   '<div><label style="font-size:12px;font-weight:700;">Monto por turno</label><input id="ab-monto" type="number" value="' + monto + '" style="' + inp + '"></div>'
+      +   '<div><label style="font-size:12px;font-weight:700;">Fecha</label><input id="ab-fecha" type="date" value="' + hoy() + '" style="' + inp + '"></div>'
+      + '</div>'
+      + '<div style="margin-top:10px;"><label style="font-size:12px;font-weight:700;">Cuenta donde entra</label><select id="ab-cuenta" style="' + inp + '">' + cuentasHtml() + '</select></div>'
+      + '<div style="margin-top:10px;"><label style="font-size:12px;font-weight:700;">Notas</label><input id="ab-notas" type="text" style="' + inp + '"></div>'
+      + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">'
+      +   '<button class="btn btn-secondary" onclick="cerrarModalAbierto()">Cancelar</button>'
+      +   '<button class="btn btn-primary" onclick="abiertoGuardarAporte(\'' + tipo + '\',' + ciclo + ',' + g + ',' + i + ')">Registrar aporte</button>'
+      + '</div>');
+  };
+  window.abiertoGuardarAporte = function(tipo, ciclo, g, i){
+    var h = getCiclo(tipo, ciclo); if(!h) return;
+    var lista = grupos(tipo, h).find(function(x){ return x.g === g; }).lista;
+    var nom = lista[i];
+    var cbs = Array.prototype.slice.call(document.querySelectorAll('.ab-turno:not([disabled]):checked'));
+    if(!cbs.length){ alert('Marca al menos un turno.'); return; }
+    var montoT = parseFloat(($('ab-monto')||{}).value) || 0;
+    if(montoT <= 0){ alert('Escribe el monto por turno.'); return; }
+    var fecha = ($('ab-fecha')||{}).value || hoy();
+    var cuenta = ($('ab-cuenta')||{}).value || 'efectivo';
+    var notas = String(($('ab-notas')||{}).value || '').trim();
+    var folio = typeof nuevoFolio === 'function' ? nuevoFolio() : String(Date.now());
+    if(!Array.isArray(h.movimientos)) h.movimientos = [];
+    var turnos = [], total = 0;
+    cbs.forEach(function(cb){
+      var k = parseInt(cb.dataset.k, 10);
+      var mov = { aportante:nom, cobrador:lista[k], monto:montoT, fecha:fecha, notas:notas, folio:folio };
+      if(tipo === 't300') mov.grupo = g; else { mov.idx = k; mov.aportanteIdx = i; }
+      h.movimientos.push(mov);
+      turnos.push((g ? 'Grupo ' + g + ' — ' : '') + 'Turno ' + (k+1) + ' (' + lista[k] + ')');
+      total += montoT;
+    });
+    recalc(h);
+    var tipoMov = tipo === 't300' ? 'tanda300' : 'tanda1000';
+    var concepto = 'Aporte ' + nombreTanda(tipo) + ' (Ciclo ' + ciclo + ') — ' + cbs.length + ' turno' + (cbs.length !== 1 ? 's' : '');
+    var pagadoTotal = aportadoDe(tipo, h, g, i);
+    var notasRecibo = notas || turnos.join(', ');
+    if(!Array.isArray(DB.movimientos)) DB.movimientos = [];
+    if(!Array.isArray(DB.recibos)) DB.recibos = [];
+    DB.movimientos.unshift({tipo:tipoMov, socio:nom, monto:total, fecha:fecha, cuenta:cuenta, notas:concepto + (notas ? ' — ' + notas : '')});
+    DB.recibos.unshift({folio:folio, tipo:tipoMov, socio:nom, monto:total, cuenta:cuenta, fecha:fecha, concepto:concepto, saldo:pagadoTotal,
+      notas:notasRecibo, estado:'vigente', fechaEmision:(typeof fechaLocal === 'function' ? fechaLocal() : hoy()), motivoCancelacion:'', turnos:turnos, ciclo:ciclo});
+    if(typeof actualizarSaldoCuenta === 'function') actualizarSaldoCuenta(cuenta, total);
+    cerrarM();
+    guardar(tipo);
+    if(typeof mostrarReciboTanda === 'function') { try { mostrarReciboTanda(tipoMov, nom, total, fecha, concepto, pagadoTotal, notasRecibo, folio); } catch(e){} }
+  };
+
+  // ── Entregar / desmarcar en ciclo abierto ──
+  window.abiertoEntrega = function(tipo, ciclo, g, turno){
+    if(!puedeEditar()) return;
+    var h = getCiclo(tipo, ciclo); if(!h) return;
+    var lista = grupos(tipo, h).find(function(x){ return x.g === g; }).lista;
+    var nom = lista[turno-1];
+    var ya = entregaDe(h, g, turno);
+    if(ya){
+      if(!confirm('¿Desmarcar la entrega del Ciclo ' + ciclo + (g ? ' G' + g : '') + ' T' + turno + ' (' + nom + ')?\nEl dinero regresa a la cuenta ' + (ya.cuenta||'') + '.')) return;
+      if(ya.cuenta && ya.cuenta !== 'ninguna' && typeof actualizarSaldoCuenta === 'function') actualizarSaldoCuenta(ya.cuenta, Number(ya.monto)||0);
+      h.entregas = (h.entregas||[]).filter(function(e){ return e !== ya; });
+      recalc(h); guardar(tipo); return;
+    }
+    var monto = Number(h.montoAporte) || (tipo === 't300' ? 300 : 1000);
+    var recaudado = (h.movimientos||[]).reduce(function(s,m){
+      var ok = tipo === 't300' ? (Number(m.grupo) === g && m.cobrador === nom) : Number(m.idx) === turno-1;
+      return s + (ok ? (Number(m.monto)||0) : 0);
+    }, 0);
+    modal('<h3 style="margin:0 0 4px;">✓ Entregar · ' + nombreTanda(tipo) + ' · Ciclo ' + ciclo + '</h3>'
+      + '<p style="margin:0 0 12px;font-size:13px;">' + (g ? 'G' + g + ' ' : '') + 'Turno ' + turno + ': <strong>' + esc(nom) + '</strong><br><span style="color:var(--texto2);">Recaudado para este turno: ' + dinero(recaudado) + '</span></p>'
+      + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">'
+      +   '<div><label style="font-size:12px;font-weight:700;">Monto</label><input id="ab-e-monto" type="number" value="' + (monto * (lista.length - 1)) + '" style="' + inp + '"></div>'
+      +   '<div><label style="font-size:12px;font-weight:700;">Fecha</label><input id="ab-e-fecha" type="date" value="' + hoy() + '" style="' + inp + '"></div>'
+      + '</div>'
+      + '<div style="margin-top:10px;"><label style="font-size:12px;font-weight:700;">Cuenta de salida</label><select id="ab-e-cuenta" style="' + inp + '">' + cuentasHtml() + '<option value="ninguna">— Sin cuenta —</option></select></div>'
+      + '<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px;">'
+      +   '<button class="btn btn-secondary" onclick="cerrarModalAbierto()">Cancelar</button>'
+      +   '<button class="btn btn-primary" onclick="abiertoGuardarEntrega(\'' + tipo + '\',' + ciclo + ',' + g + ',' + turno + ')">Entregar</button>'
+      + '</div>');
+  };
+  window.abiertoGuardarEntrega = function(tipo, ciclo, g, turno){
+    var h = getCiclo(tipo, ciclo); if(!h) return;
+    var lista = grupos(tipo, h).find(function(x){ return x.g === g; }).lista;
+    var nom = lista[turno-1];
+    var monto = parseFloat(($('ab-e-monto')||{}).value) || 0;
+    if(monto <= 0){ alert('Escribe el monto.'); return; }
+    var fecha = ($('ab-e-fecha')||{}).value || hoy();
+    var cuenta = ($('ab-e-cuenta')||{}).value || 'efectivo';
+    if(!Array.isArray(h.entregas)) h.entregas = [];
+    var ent = { turno:turno, monto:monto, fecha:fecha, nombre:nom, cuenta:cuenta };
+    if(g) ent.grupo = g;
+    h.entregas.push(ent);
+    recalc(h);
+    var tipoMov = tipo === 't300' ? 'tanda300' : 'tanda1000';
+    if(!Array.isArray(DB.movimientos)) DB.movimientos = [];
+    DB.movimientos.unshift({tipo:tipoMov, socio:nom, monto:-monto, fecha:fecha, cuenta:cuenta,
+      notas:'Entrega ' + nombreTanda(tipo) + ' · Ciclo ' + ciclo + ' · ' + (g ? 'G' + g + ' ' : '') + 'T' + turno + (cuenta === 'ninguna' ? ' · sin cuenta' : '')});
+    if(cuenta !== 'ninguna' && typeof actualizarSaldoCuenta === 'function') actualizarSaldoCuenta(cuenta, -monto);
+    cerrarM();
+    guardar(tipo);
+  };
+
+  // ── Cerrar definitivamente ──
+  window.abiertoCerrar = function(tipo, ciclo){
+    if(!puedeEditar()) return;
+    var h = getCiclo(tipo, ciclo); if(!h) return;
+    var fondo = recalc(h);
+    if(Math.abs(fondo) >= 0.01) {
+      alert('⚠️ El Ciclo ' + ciclo + ' todavía tiene ' + dinero(fondo) + ' en el fondo.\nEntrega o ajusta ese dinero antes de cerrarlo.');
+      return;
+    }
+    var pend = [];
+    grupos(tipo, h).forEach(function(gr){ gr.lista.forEach(function(n, i){ if(!entregaDe(h, gr.g, i+1)) pend.push((gr.g ? 'G' + gr.g + ': ' : '') + n); }); });
+    if(!confirm('¿Cerrar definitivamente el Ciclo ' + ciclo + '?' + (pend.length ? '\n\nTurnos sin marcar como cobrado: ' + pend.join(', ') : '') + '\n\nQuedará solo en "Ciclos anteriores".')) return;
+    h.abierto = false;
+    h.cierre = hoy();
+    guardar(tipo);
+  };
+
+  setTimeout(function(){ try { pintar('t300'); pintar('t1000'); } catch(e){} }, 700);
+})();
+</script>
 
 <script>
 // ═══════════════════════════════════════════════════════
