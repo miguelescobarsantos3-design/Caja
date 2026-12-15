@@ -2512,6 +2512,7 @@ window.addEventListener('unhandledrejection', function(e) {
                 <option value="nu">🟣 Nu banco</option>
                 <option value="bbva">🔵 BBVA</option>
                 <option value="efectivo">🟢 Efectivo / Caja chica</option>
+                <option value="__ahorro">➖ De su ahorro (no entra dinero)</option>
               </select>
             </div>
             <button class="btn btn-primary" style="width:100%;justify-content:center;" onclick="procesarPrestamo()">
@@ -15991,6 +15992,19 @@ function exportarExcel(tipo) {
     var c = typeof obtenerConsolidado === 'function' ? obtenerConsolidado(key) : null;
     if (!c) return;
 
+    // ¿Paga con su ahorro? Se descuenta del ahorro y no entra dinero a ninguna cuenta
+    var _ctaSel = document.getElementById('pr-cuenta') ? document.getElementById('pr-cuenta').value : '';
+    var desdeAhorro = (_ctaSel === '__ahorro'), socioAh = null;
+    if (desdeAhorro) {
+      var _nc = String(c.nombre || '').trim().toUpperCase().replace(/\s+/g,' ');
+      socioAh = (c.socioId != null ? (DB.socios || []).find(function(x){ return x.id === c.socioId; }) : null)
+        || (DB.socios || []).find(function(x){ return String(x.nombre||'').trim().toUpperCase().replace(/\s+/g,' ') === _nc; }) || null;
+      if (!socioAh) { alert('Este préstamo no es de un socio con ahorro. Elige otra cuenta.'); return; }
+      var _ahDisp = r2(n(socioAh.ahorro));
+      if (monto > _ahDisp + 0.009) { alert(socioAh.nombre + ' solo tiene ' + '$' + money(_ahDisp) + ' de ahorro.\nNo alcanza para un abono de $' + money(monto) + '.'); return; }
+      if (!String(notas).trim()) notas = 'Pagado con su ahorro';
+    }
+
     // Actualizar cobrado en Utilidades (para contabilidad), sin que afecte la reducción del pendiente.
     // Respetar el desglose que el usuario escribió a mano en "Interés" (si lo cambió).
     // Campo vacío = automático (todo lo pendiente de utilidad primero).
@@ -16019,7 +16033,7 @@ function exportarExcel(tipo) {
     });
     if (restante > 0) todosLiquidados = false;
 
-    var prCuentaKey = document.getElementById('pr-cuenta') ? document.getElementById('pr-cuenta').value : '';
+    var prCuentaKey = desdeAhorro ? '' : (document.getElementById('pr-cuenta') ? document.getElementById('pr-cuenta').value : '');
     if (prCuentaKey && typeof CUENTAS !== 'undefined' && CUENTAS[prCuentaKey]) {
       CUENTAS[prCuentaKey].saldo = r2(n(CUENTAS[prCuentaKey].saldo) + monto);
       if (typeof renderCuentas === 'function') renderCuentas();
@@ -16030,9 +16044,26 @@ function exportarExcel(tipo) {
       tipo: 'prestamo', socio: c.nombre, monto: monto, fecha: fecha,
       notas: notas || ((c.ids || []).length > 1 ? 'Abono consolidado (' + c.ids.length + ' préstamos)' : ''),
       cuenta: prCuentaKey || null,
+      desdeAhorro: desdeAhorro || undefined,
       interesAbonado: interesAbonado || 0,
       capitalAbonado: capitalAbonado || 0
     });
+
+    // Retiro de su ahorro para pagar el préstamo (no sale dinero de ninguna cuenta)
+    if (desdeAhorro && socioAh) {
+      var _ahAntes = r2(n(socioAh.ahorro));
+      socioAh.ahorro = r2(_ahAntes - monto);
+      var _notaRt = 'Ahorro aplicado a su préstamo';
+      DB.movimientos.unshift({ tipo: 'retiro', socio: socioAh.nombre, monto: -monto, fecha: fecha, notas: _notaRt, cuenta: null, pagoPrestamo: true });
+      var _folioRt = (typeof nuevoFolio === 'function') ? nuevoFolio() : String(Date.now()).slice(-6) + 'R';
+      DB.recibos.unshift({
+        folio: _folioRt, tipo: 'retiro', socio: socioAh.nombre, monto: monto, fecha: fecha,
+        concepto: _notaRt, saldo: socioAh.ahorro, notas: _notaRt, estado: 'vigente',
+        fechaEmision: (typeof fechaLocal === 'function' ? fechaLocal() : fecha), motivoCancelacion: '',
+        _snapshot: { socioId: socioAh.id, ahorro_antes: _ahAntes }, pagoPrestamo: true
+      });
+      if (typeof renderAhorros === 'function') { try { renderAhorros(); } catch(e) {} }
+    }
 
     var nuevo = typeof obtenerConsolidado === 'function' ? obtenerConsolidado(key) : { pendienteCapital: 0, utilidadPendiente: 0 };
     var nuevoPendienteCapital = n(nuevo && (nuevo.pendienteCapital || nuevo.pendienteTotal));
