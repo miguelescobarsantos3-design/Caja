@@ -1550,6 +1550,8 @@ function cajaPartirArreglo(arr) {
   return trozos;
 }
 async function cajaEscribirPartido(datos) {
+  // Firestore rechaza campos 'undefined': se limpian antes de subir.
+  datos = JSON.parse(JSON.stringify(datos));
   var col = _fbDb.collection('caja');
   var principal = Object.assign({}, datos);
   var partes = {};
@@ -16044,7 +16046,7 @@ function exportarExcel(tipo) {
       tipo: 'prestamo', socio: c.nombre, monto: monto, fecha: fecha,
       notas: notas || ((c.ids || []).length > 1 ? 'Abono consolidado (' + c.ids.length + ' préstamos)' : ''),
       cuenta: prCuentaKey || null,
-      desdeAhorro: desdeAhorro || undefined,
+      desdeAhorro: desdeAhorro ? true : false,
       interesAbonado: interesAbonado || 0,
       capitalAbonado: capitalAbonado || 0
     });
