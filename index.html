@@ -5268,6 +5268,7 @@ window.addEventListener('unhandledrejection', function(e) {
         <div>
           <div style="font-family:'Syne',sans-serif;font-size:20px;font-weight:800;" id="ficha-nombre">MIGUEL ESCOBAR</div>
           <div style="font-size:12px;opacity:0.7;margin-top:2px;" id="ficha-meta">Socio #32 · quincenal</div>
+          <div id="ficha-banco" style="display:none;font-size:12px;margin-top:6px;align-items:center;gap:8px;flex-wrap:wrap;"></div>
         </div>
         <button onclick="cerrarModal('modal-ficha-socio')" style="margin-left:auto;background:rgba(255,255,255,0.15);border:none;color:#fff;width:32px;height:32px;border-radius:50%;cursor:pointer;font-size:16px;display:flex;align-items:center;justify-content:center;">✕</button>
       </div>
@@ -5409,6 +5410,23 @@ window.addEventListener('unhandledrejection', function(e) {
       </div>
     </div>
 
+    <div style="background:#f8fafc;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);padding:12px 14px;margin-bottom:12px;">
+      <div style="font-size:12px;font-weight:700;color:var(--texto);margin-bottom:10px;">🏦 Cuenta bancaria (para transferirle)</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Banco</label>
+          <input type="text" id="edit-banco" placeholder="Ej: BBVA, Banamex, Nu">
+        </div>
+        <div class="form-group">
+          <label>CLABE, cuenta o tarjeta</label>
+          <input type="text" id="edit-cuenta-banco" inputmode="numeric" placeholder="18 dígitos de CLABE o 16 de tarjeta">
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label>Titular (si es otra persona)</label>
+        <input type="text" id="edit-titular" placeholder="Déjalo vacío si es el mismo socio">
+      </div>
+    </div>
     <div style="background:#f8fafc;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);padding:12px 14px;margin-bottom:12px;">
       <div style="font-size:12px;font-weight:700;color:var(--texto);margin-bottom:10px;">Visibilidad cuando el socio esté inactivo</div>
       <div class="form-row" style="margin-bottom:0;">
@@ -5669,6 +5687,24 @@ window.addEventListener('unhandledrejection', function(e) {
     <div class="form-group">
       <label>Fecha de ingreso</label>
       <input type="date" id="ns-fecha">
+    </div>
+
+    <div style="background:#f8fafc;border:1.5px solid var(--gris2);border-radius:var(--radio-sm);padding:12px 14px;margin-bottom:12px;">
+      <div style="font-size:12px;font-weight:700;color:var(--texto);margin-bottom:10px;">🏦 Cuenta bancaria (para transferirle)</div>
+      <div class="form-row">
+        <div class="form-group">
+          <label>Banco</label>
+          <input type="text" id="ns-banco" placeholder="Ej: BBVA, Banamex, Nu">
+        </div>
+        <div class="form-group">
+          <label>CLABE, cuenta o tarjeta</label>
+          <input type="text" id="ns-cuenta-banco" inputmode="numeric" placeholder="18 dígitos de CLABE o 16 de tarjeta">
+        </div>
+      </div>
+      <div class="form-group" style="margin-bottom:0;">
+        <label>Titular (si es otra persona)</label>
+        <input type="text" id="ns-titular" placeholder="Déjalo vacío si es el mismo socio">
+      </div>
     </div>
     <div class="modal-actions">
       <button class="btn btn-secondary" onclick="cerrarModal('modal-socio')">Cancelar</button>
@@ -8432,7 +8468,9 @@ function guardarSocio() {
   if(!nombre) { nsN.style.borderColor='var(--rojo)'; nsN.focus(); return; }
   if(!cuota)  { nsC.style.borderColor='var(--rojo)'; nsC.focus(); return; }
   var _nid = nextClienteId();
-  DB.socios.push({ id: _nid, nombre, tel, cuota, freq, ahorro:0, fecha, activo:true, ocultarAhorros:false, ocultarPrestamos:false });
+  var _bco = leerCuentaBancoForm('ns');
+  DB.socios.push({ id: _nid, nombre, tel, cuota, freq, ahorro:0, fecha, activo:true, ocultarAhorros:false, ocultarPrestamos:false, banco:_bco.banco, cuentaBanco:_bco.cuentaBanco, titularCuenta:_bco.titularCuenta });
+  ['ns-banco','ns-cuenta-banco','ns-titular'].forEach(function(id){ var el=document.getElementById(id); if(el) el.value=''; });
   cerrarModal('modal-socio');
   renderSocios();
 }
@@ -9973,6 +10011,37 @@ function eliminarMovAhorro(idx) {
   if(typeof renderRecibos === 'function') renderRecibos(_filtroRecibosActual || 'todos');
 }
 
+// ── Cuenta bancaria del socio ──
+function leerCuentaBancoForm(pre) {
+  function v(id){ var el=document.getElementById(id); return el ? String(el.value||'').trim() : ''; }
+  return {
+    banco: v(pre+'-banco'),
+    cuentaBanco: v(pre+'-cuenta-banco').replace(/[\s-]/g,''),
+    titularCuenta: v(pre+'-titular')
+  };
+}
+function formatoCuentaBanco(c) {
+  c = String(c||'').replace(/\s/g,'');
+  return c.replace(/(.{4})(?=.)/g,'$1 ');
+}
+function copiarCuentaSocio(socioId, btn) {
+  var s = (DB.socios||[]).find(function(x){ return x.id === socioId; });
+  if(!s || !s.cuentaBanco) return;
+  function ok(){ if(btn){ var t=btn.textContent; btn.textContent='✓ Copiado'; setTimeout(function(){ btn.textContent=t; },1500); } }
+  if(navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(s.cuentaBanco).then(ok).catch(function(){ prompt('Copia la cuenta:', s.cuentaBanco); });
+  } else { prompt('Copia la cuenta:', s.cuentaBanco); }
+}
+function pintarCuentaBancoFicha(s) {
+  var el = document.getElementById('ficha-banco');
+  if(!el) return;
+  if(!s || !s.cuentaBanco) { el.style.display='none'; el.innerHTML=''; return; }
+  el.style.display = 'flex';
+  el.innerHTML = '<span>🏦 ' + esc(s.banco || 'Cuenta') + ' · <span style="font-family:\'DM Mono\',monospace;font-weight:600;">' + esc(formatoCuentaBanco(s.cuentaBanco)) + '</span>'
+    + (s.titularCuenta ? ' · ' + esc(s.titularCuenta) : '') + '</span>'
+    + '<button onclick="copiarCuentaSocio(' + s.id + ', this)" style="background:rgba(255,255,255,0.2);border:none;color:#fff;padding:3px 10px;border-radius:6px;cursor:pointer;font-size:11px;font-weight:700;">Copiar</button>';
+}
+
 function abrirFichaSocio(socioId) {
   const s = DB.socios.find(x => x.id === socioId);
   if(!s) return;
@@ -9991,6 +10060,7 @@ function abrirFichaSocio(socioId) {
   document.getElementById('ficha-avatar').textContent = iniciales;
   document.getElementById('ficha-nombre').textContent = s.nombre;
   document.getElementById('ficha-meta').textContent   = 'Socio #' + String(s.id).padStart(2,'0') + ' · ' + s.freq;
+  pintarCuentaBancoFicha(s);
 
   // Préstamo activo — buscar por socioId O por nombre (para créditos sin socioId asignado)
   const prsActivos = DB.prestamos.filter(p =>
@@ -10300,6 +10370,9 @@ function abrirEditarSocio(id) {
 
   document.getElementById('edit-nombre').value  = s.nombre;
   document.getElementById('edit-tel').value     = s.tel || '';
+  if(document.getElementById('edit-banco'))        document.getElementById('edit-banco').value        = s.banco || '';
+  if(document.getElementById('edit-cuenta-banco')) document.getElementById('edit-cuenta-banco').value = s.cuentaBanco || '';
+  if(document.getElementById('edit-titular'))      document.getElementById('edit-titular').value      = s.titularCuenta || '';
   document.getElementById('edit-cuota').value   = s.cuota;
   document.getElementById('edit-freq').value    = s.freq || 'quincenal';
   document.getElementById('edit-ahorro').value  = s.ahorro;
@@ -10332,6 +10405,8 @@ function guardarEdicionSocio() {
   const nombreAnterior = s.nombre;
   s.nombre  = nombre;
   s.tel     = document.getElementById('edit-tel').value.trim();
+  var _bcoE = leerCuentaBancoForm('edit');
+  s.banco = _bcoE.banco; s.cuentaBanco = _bcoE.cuentaBanco; s.titularCuenta = _bcoE.titularCuenta;
   s.cuota   = cuota;
   s.freq    = document.getElementById('edit-freq').value;
   s.ahorro  = ahorro;
@@ -15399,6 +15474,9 @@ function _filasExcel(tipo) {
         '#': s.id,
         'Nombre': s.nombre || '',
         'Teléfono': s.tel || '',
+        'Banco': s.banco || '',
+        'Cuenta / CLABE': s.cuentaBanco || '',
+        'Titular cuenta': s.titularCuenta || '',
         'Frecuencia': s.freq || '',
         'Cuota': _numEx(s.cuota),
         'Ahorro': _numEx(s.ahorro),
