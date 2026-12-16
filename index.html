@@ -4365,6 +4365,7 @@ window.addEventListener('unhandledrejection', function(e) {
           <div class="tab active" onclick="filtrarRecibos('todos',this)">Todos</div>
           <div class="tab" onclick="filtrarRecibos('ahorro',this)">Ahorro</div>
           <div class="tab" onclick="filtrarRecibos('prestamo',this)">Préstamo</div>
+          <div class="tab" onclick="filtrarRecibos('prestamo_otorgado',this)">Préstamos otorgados</div>
           <div class="tab" onclick="filtrarRecibos('tanda',this)">Tanda</div>
           <div class="tab" onclick="filtrarRecibos('fondo',this)">Cooperación</div>
           <div class="tab" onclick="filtrarRecibos('cancelado',this)">Cancelados</div>
@@ -8367,7 +8368,15 @@ function mostrarReciboPrestamo(socio, monto, fecha, concepto, pendiente, interes
   document.getElementById('recibo-overlay').classList.add('open');
 }
 
-function cerrarRecibo() { document.getElementById('recibo-overlay').classList.remove('open'); }
+function cerrarRecibo() {
+  document.getElementById('recibo-overlay').classList.remove('open');
+  // Dejar la fila "Saldo antes del abono" como estaba (el recibo de préstamo otorgado la usa para el interés)
+  var _ra = document.getElementById('recibo-row-saldo-ant');
+  var _lb = _ra ? _ra.querySelector('span') : null;
+  if(_lb && _lb.id !== 'recibo-saldo-ant') _lb.textContent = 'Saldo antes del abono';
+  var _va = document.getElementById('recibo-saldo-ant');
+  if(_va) _va.style.textDecoration = 'line-through';
+}
 
 // Turnos que un participante debe pagar: todos los festejados menos su propio cumpleaños
 function _cumpleTurnosAPagar(nombre, totalGuardado) {
@@ -9258,8 +9267,8 @@ function renderRecibos(filtro) {
       return (_pos.get(a)||0) - (_pos.get(b)||0);
     });
 
-  const tipos = {ahorro:'badge-green', prestamo:'badge-orange', tanda:'badge-yellow', cumple:'badge-purple', tanda300:'badge-blue', tanda1000:'badge-blue', fondo:'badge-purple', retiro:'badge-gray'};
-  const tipLabel = {ahorro:'Ahorro', prestamo:'Préstamo', tanda:'Tanda', cumple:'Cumpleaños', tanda300:'Tanda $300', tanda1000:'Tanda $1,000', fondo:'Cooperación'};
+  const tipos = {ahorro:'badge-green', prestamo:'badge-orange', tanda:'badge-yellow', cumple:'badge-purple', tanda300:'badge-blue', tanda1000:'badge-blue', fondo:'badge-purple', retiro:'badge-gray', prestamo_otorgado:'badge-orange'};
+  const tipLabel = {ahorro:'Ahorro', prestamo:'Préstamo', tanda:'Tanda', cumple:'Cumpleaños', tanda300:'Tanda $300', tanda1000:'Tanda $1,000', fondo:'Cooperación', prestamo_otorgado:'Préstamo otorgado'};
 
   const tb = document.getElementById('recibos-tbody');
   if(!lista.length) {
@@ -9343,6 +9352,7 @@ function abrirCancelar(folio) {
         + ' <strong>$' + fmt(Math.abs(r.monto)) + '</strong>');
     }
   })();
+  if(r.tipo === 'prestamo_otorgado') efectos.push('El préstamo <strong>no se borra</strong> ni cambia su saldo. Para corregirlo usa ✏️ Editar préstamo');
   efectos.push(`El recibo quedará marcado como <strong style="color:var(--rojo)">CANCELADO</strong>`);
 
   document.getElementById('cancel-efectos').innerHTML = efectos.map(e => `<li>${e}</li>`).join('');
@@ -10252,7 +10262,7 @@ function abrirFichaSocio(socioId) {
     m.socio === s.nombre || m.socio.includes(s.nombre.split(' ')[0])
   );
   const tipIcon = {ahorro:'💰', prestamo:'📋', tanda:'🔄', fondo:'🤝', retiro:'💸'};
-  const tipBadge = {ahorro:'badge-green', prestamo:'badge-orange', tanda:'badge-yellow', fondo:'badge-purple', retiro:'badge-gray'};
+  const tipBadge = {ahorro:'badge-green', prestamo:'badge-orange', tanda:'badge-yellow', fondo:'badge-purple', retiro:'badge-gray', prestamo_otorgado:'badge-orange'};
   document.getElementById('ficha-hist-tbody').innerHTML = allMovs.length
     ? allMovs.map(m => `<tr style="border-bottom:0.5px solid var(--gris);${m.cancelado?'opacity:0.4;text-decoration:line-through;':''}">
         <td style="padding:8px 12px;font-size:12px;color:var(--texto2);">${m.fecha}</td>
@@ -10548,15 +10558,15 @@ function verReciboAnterior(folio) {
   }
 
   // Reutilizar el modal de recibo existente
-  const tipos = {ahorro:'Recibo de Ahorro', prestamo:'Recibo de Préstamo', tanda:'Recibo de Tanda', tanda300:'Recibo Tanda $300', tanda1000:'Recibo Tanda $1,000', fondo:'Recibo de Cooperación', pago_utilidad:'Comprobante de Pago de Utilidades'};
-  const movLabels = {pago_utilidad:'Utilidad pagada', ahorro:'Depósito de ahorro', prestamo:'Abono recibido', tanda:'Aportación recibida', tanda300:'Aportación Tanda $300', tanda1000:'Aportación Tanda $1,000', fondo:'Movimiento de cooperación'};
-  const saldoLabels = {ahorro:'Total ahorrado', prestamo:'Saldo pendiente', tanda:'Monto de la tanda', tanda300:'Total aportado', tanda1000:'Total aportado', fondo:'Fondo acumulado', pago_utilidad:'Utilidades disponibles'};
+  const tipos = {ahorro:'Recibo de Ahorro', prestamo:'Recibo de Préstamo', tanda:'Recibo de Tanda', tanda300:'Recibo Tanda $300', tanda1000:'Recibo Tanda $1,000', fondo:'Recibo de Cooperación', pago_utilidad:'Comprobante de Pago de Utilidades', prestamo_otorgado:'Recibo de Préstamo Otorgado'};
+  const movLabels = {pago_utilidad:'Utilidad pagada', ahorro:'Depósito de ahorro', prestamo:'Abono recibido', tanda:'Aportación recibida', tanda300:'Aportación Tanda $300', tanda1000:'Aportación Tanda $1,000', fondo:'Movimiento de cooperación', prestamo_otorgado:'Monto prestado'};
+  const saldoLabels = {ahorro:'Total ahorrado', prestamo:'Saldo pendiente', tanda:'Monto de la tanda', tanda300:'Total aportado', tanda1000:'Total aportado', fondo:'Fondo acumulado', pago_utilidad:'Utilidades disponibles', prestamo_otorgado:'Total a pagar (capital + interés)'};
 
   // Restaurar reciboActual para que compartirWhatsApp funcione
   reciboActual = {...r};
 
   // Header
-  var bgHeader = r.tipo==='tanda300'||r.tipo==='tanda1000' ? 'var(--azul)' : (r.tipo==='pago_utilidad' ? 'linear-gradient(135deg,#0d7a5f,#10a37f)' : null);
+  var bgHeader = r.tipo==='tanda300'||r.tipo==='tanda1000' ? 'var(--azul)' : (r.tipo==='pago_utilidad' ? 'linear-gradient(135deg,#0d7a5f,#10a37f)' : (r.tipo==='prestamo_otorgado' ? 'var(--naranja)' : null));
   document.getElementById('recibo-header').className = 'recibo-header ' + (r.tipo==='tanda300'||r.tipo==='tanda1000' ? 'tanda' : r.tipo);
   if(bgHeader) document.getElementById('recibo-header').style.background = bgHeader;
   else document.getElementById('recibo-header').style.background = '';
@@ -10595,6 +10605,13 @@ function verReciboAnterior(folio) {
   var rvAnt = rowAnt.querySelector('.rv, #recibo-saldo-ant');
   if(rkAnt) rkAnt.textContent = 'Saldo antes del abono';
   if(rvAnt) { rvAnt.style.textDecoration='line-through'; rvAnt.style.color=''; rvAnt.style.fontSize=''; }
+  var _lblAnt = rowAnt.querySelector('span');
+  if(_lblAnt && _lblAnt.id !== 'recibo-saldo-ant') _lblAnt.textContent = 'Saldo antes del abono';
+  if(r.tipo === 'prestamo_otorgado' && Number(r.interes) > 0) {
+    rowAnt.style.display = 'block';
+    if(_lblAnt && _lblAnt.id !== 'recibo-saldo-ant') _lblAnt.textContent = 'Interés acordado';
+    if(rvAnt) { rvAnt.style.textDecoration = 'none'; rvAnt.textContent = '$' + fmt(r.interes); }
+  }
 
   // Total
   const saldoEl = document.getElementById('recibo-saldo');
@@ -10651,6 +10668,47 @@ function verReciboAnterior(folio) {
   }
 
   document.getElementById('recibo-overlay').classList.add('open');
+}
+
+// ── RECIBO DE PRÉSTAMO OTORGADO ──────────────────────────────
+function conceptoPrestamoOtorgado(p) {
+  var interes = Number(p.interesTotal != null ? p.interesTotal : p.interes) || 0;
+  var pagos = parseInt(p.pagos, 10) || 0;
+  var fq = {quincenal:'quincenales', mensual:'mensuales', semanal:'semanales'}[p.freq];
+  var plazo = (p.freq === 'unico' || pagos === 1) ? 'Pago único'
+            : (pagos ? pagos + ' pagos' + (fq ? ' ' + fq : '') : '');
+  return 'Préstamo otorgado'
+    + (interes > 0 ? ' · Interés $' + fmt(interes) : '')
+    + (plazo ? ' · ' + plazo : '');
+}
+// Crea (si no existe) y opcionalmente muestra el recibo de un préstamo otorgado.
+// No mueve saldos, cuentas ni utilidades: solo deja el comprobante.
+function reciboPrestamoOtorgado(prestamoId, mostrar) {
+  var p = (DB.prestamos || []).find(function(x){ return Number(x.id) === Number(prestamoId); });
+  if(!p) return null;
+  if(!Array.isArray(DB.recibos)) DB.recibos = [];
+  var r = DB.recibos.find(function(x){
+    return x.tipo === 'prestamo_otorgado' && Number(x.prestamoId) === Number(p.id) && x.estado !== 'cancelado';
+  });
+  var esNuevo = false;
+  if(!r) {
+    var capital = Number(p.capital || p.monto) || 0;
+    var interes = Number(p.interesTotal != null ? p.interesTotal : p.interes) || 0;
+    r = {
+      folio: nuevoFolio(), tipo: 'prestamo_otorgado', socio: p.nombre,
+      monto: capital, fecha: p.fecha || fechaLocal(),
+      concepto: conceptoPrestamoOtorgado(p),
+      saldo: Math.round((capital + interes) * 100) / 100,
+      notas: p.notas || '', estado: 'vigente',
+      fechaEmision: fechaLocal(), motivoCancelacion: '',
+      prestamoId: p.id, interes: interes, pagos: p.pagos || null, freq: p.freq || ''
+    };
+    DB.recibos.unshift(r);
+    esNuevo = true;
+  }
+  reciboPrestamoOtorgado._ultimoNuevo = esNuevo;
+  if(mostrar !== false) verReciboAnterior(r.folio);
+  return r;
 }
 
 function enviarReciboWA(folio) {
@@ -14474,6 +14532,7 @@ function abrirDetallePrestamo(id) {
     + '<div id="_dp-anot-fecha" style="font-size:11px;color:#9ca3af;margin-top:3px;">' + (p.anotacionesFecha ? 'Última modificación: ' + esc(p.anotacionesFecha) : '') + '</div>'
     + '<div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap;">'
     +   '<button id="_dp-cerrar" style="padding:9px 16px;border:1.5px solid #d1d5db;background:#fff;border-radius:10px;cursor:pointer;font-size:13px;color:#374151;">Cerrar</button>'
+    +   '<button id="_dp-recibo" style="padding:9px 16px;border:1.5px solid #d1d5db;background:#fff;border-radius:10px;cursor:pointer;font-size:13px;color:#374151;">🧾 Recibo del préstamo</button>'
     +   '<button id="_dp-editar" style="padding:9px 16px;border:1.5px solid #d1d5db;background:#fff;border-radius:10px;cursor:pointer;font-size:13px;color:#374151;">✏️ Editar préstamo</button>'
     +   '<button id="_dp-guardar" style="padding:9px 16px;border:none;background:#0f7a5a;color:#fff;border-radius:10px;cursor:pointer;font-size:13px;font-weight:600;">Guardar anotaciones</button>'
     + '</div>';
@@ -14485,6 +14544,17 @@ function abrirDetallePrestamo(id) {
   ta.value = p.anotaciones || '';
 
   document.getElementById('_dp-cerrar').onclick = function(){ overlay.remove(); };
+  document.getElementById('_dp-recibo').onclick = function(){
+    overlay.remove();
+    cerrarModal('modal-estado-cuenta');
+    var _r = reciboPrestamoOtorgado(p.id, false);
+    if(!_r) return;
+    if(reciboPrestamoOtorgado._ultimoNuevo) {
+      if(typeof guardarDatos === 'function') guardarDatos({render:false, firebase:true});
+      else if(typeof guardarEnLocal === 'function') guardarEnLocal();
+    }
+    setTimeout(function(){ verReciboAnterior(_r.folio); }, 150);
+  };
   document.getElementById('_dp-editar').onclick = function(){
     overlay.remove();
     cerrarModal('modal-estado-cuenta');
@@ -16308,6 +16378,7 @@ function exportarExcel(tipo) {
       prestamoOtorgado: r2(capital),
       interesGenerado: r2(interesTotal)
     });
+    var _recOt = (typeof reciboPrestamoOtorgado === 'function') ? reciboPrestamoOtorgado(newId, false) : null;
 
     if (typeof cerrarModal === 'function') cerrarModal('modal-prestamo');
     ['np-socio','np-nombre-externo','np-interes-total','np-capital','np-pagos','np-notas-prestamo'].forEach(function(id){ var el = document.getElementById(id); if (el) el.value = ''; });
@@ -16321,6 +16392,7 @@ function exportarExcel(tipo) {
     if (typeof renderUtilidades === 'function' && document.getElementById('view-utilidades') && document.getElementById('view-utilidades').classList.contains('active')) renderUtilidades();
     if (typeof renderPagos === 'function' && document.getElementById('view-pagos') && document.getElementById('view-pagos').classList.contains('active')) renderPagos();
     if (typeof guardarEnLocal === 'function') guardarEnLocal();
+    if (_recOt && typeof verReciboAnterior === 'function') setTimeout(function(){ verReciboAnterior(_recOt.folio); }, 200);
   };
 
   // Migración visual al cargar: corrige la vista actual sin tocar Firebase automáticamente.
@@ -17836,7 +17908,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261209-12')
+    navigator.serviceWorker.register('./sw.js?v=20261216-02')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
