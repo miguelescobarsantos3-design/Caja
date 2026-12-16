@@ -17202,6 +17202,14 @@ window.guardarConfigT1000 = function() {
     if(typeof cajaModoMaestro === 'function' && !cajaModoMaestro()) { alert('🔒 Este equipo está en solo lectura. Hazlo en la PC en modo MAESTRO.'); return false; }
     return true;
   }
+  // Cobrar aportes y marcar entregas SÍ se permite en modo ruta o maestro (celular incluido)
+  function puedeCobrar(){
+    var ruta = (typeof modoRutaActivo === 'function' && modoRutaActivo());
+    var maestro = (typeof cajaModoMaestro === 'function' && cajaModoMaestro());
+    if(ruta || maestro) return true;
+    alert('🔒 Este equipo está en solo lectura.\n\nActiva el MODO RUTA (o modo MAESTRO) para registrar aportes.');
+    return false;
+  }
   function abiertos(tipo){
     var t = tipo === 't300' ? DB.tanda300 : DB.tanda1000;
     return ((t && t.historial) || []).filter(function(h){ return h && h.abierto; }).sort(function(a,b){ return a.ciclo - b.ciclo; });
@@ -17337,7 +17345,7 @@ window.guardarConfigT1000 = function() {
 
   // ── Aporte a un ciclo abierto ──
   window.abiertoAporte = function(tipo, ciclo, g, i){
-    if(!puedeEditar()) return;
+    if(!puedeCobrar()) return;
     var h = getCiclo(tipo, ciclo); if(!h) return;
     var lista = grupos(tipo, h).find(function(x){ return x.g === g; }).lista;
     var nom = lista[i];
@@ -17410,7 +17418,7 @@ window.guardarConfigT1000 = function() {
 
   // ── Entregar / desmarcar en ciclo abierto ──
   window.abiertoEntrega = function(tipo, ciclo, g, turno){
-    if(!puedeEditar()) return;
+    if(!puedeCobrar()) return;
     var h = getCiclo(tipo, ciclo); if(!h) return;
     var lista = grupos(tipo, h).find(function(x){ return x.g === g; }).lista;
     var nom = lista[turno-1];
