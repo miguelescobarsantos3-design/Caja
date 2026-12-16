@@ -1835,6 +1835,65 @@ function escucharCambios() {
     // PWA activa: el Service Worker se registra al final del archivo.
     // No se desregistra aquí para que Android pueda instalar/cargar como app.
   </script>
+<!-- ═══ AJUSTE MÓVIL 2026-12: pantallas que se salían del celular ═══ -->
+<style id="ajuste-movil-202612">
+html, body { max-width: 100%; overflow-x: hidden; }
+.app { grid-template-columns: 240px minmax(0, 1fr); }
+.main { min-width: 0; }
+@media (max-width: 768px) {
+  .app { grid-template-columns: minmax(0, 1fr) !important; }
+  .main, main, .content.view { min-width: 0; max-width: 100vw; }
+  .content.view { padding: 12px 10px 90px !important; }
+
+  /* Barra superior: título arriba y buscador a lo ancho */
+  .topbar { flex-wrap: wrap !important; }
+  .topbar-title { font-size: 18px !important; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .topbar-actions { flex: 1 1 100%; min-width: 0; }
+  .topbar-actions > div { flex: 1 1 auto; min-width: 0; }
+  .topbar .search-bar { width: 100% !important; }
+  #search-results { width: calc(100vw - 24px) !important; right: 0 !important; left: auto; }
+
+  /* Hero del saldo total */
+  #hero-saldo { flex-direction: column !important; align-items: stretch !important; padding: 20px 18px !important; gap: 14px; }
+  #hero-saldo > div[style*="text-align:right"] { text-align: left !important; }
+  #hero-monto { font-size: clamp(30px, 10vw, 44px) !important; letter-spacing: 0 !important; }
+  #hero-saldo div[style*="gap:24px"] { flex-wrap: wrap !important; gap: 10px 16px !important; }
+  #hero-saldo div[style*="width:1px"] { display: none !important; }
+
+  /* KPIs: que los montos grandes quepan */
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .kpi { min-width: 0; }
+  .kpi-value { font-size: clamp(16px, 5.2vw, 22px) !important; overflow-wrap: anywhere; }
+
+  /* Tarjetas y tablas: la tabla se desliza de lado dentro de su tarjeta */
+  .card { max-width: 100%; overflow-x: auto !important; -webkit-overflow-scrolling: touch; }
+  .card-header { flex-wrap: wrap; gap: 10px; padding: 14px 14px !important; }
+  .content.view table { min-width: 560px; }
+
+  /* Encabezados de cada pantalla (texto + buscador + filtros) en varias líneas */
+  .content.view > div[style*="display:flex"],
+  .content.view > div[style*="display: flex"] { flex-wrap: wrap !important; gap: 10px !important; }
+  .content.view > div[style*="display:flex"] > *,
+  .content.view > div[style*="display: flex"] > * { min-width: 0; max-width: 100%; }
+  .content .search-bar { width: 100% !important; max-width: 100% !important; }
+  .tabs { flex-wrap: wrap !important; }
+
+  /* Rejillas escritas en línea: 2 columnas o 1 según el caso */
+  [style*="grid-template-columns:repeat(4,1fr)"],
+  [style*="grid-template-columns: repeat(4, 1fr)"],
+  [style*="grid-template-columns:repeat(3,1fr)"],
+  [style*="grid-template-columns:1fr 1fr 1fr"],
+  [style*="grid-template-columns:repeat(6,1fr)"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  [style*="grid-template-columns:1.2fr 1fr"],
+  [style*="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))"] { grid-template-columns: minmax(0, 1fr) !important; }
+  [style*="grid-template-columns:1fr 1fr"] { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+
+  /* Nada con ancho fijo más grande que la pantalla */
+  .content.view [style*="width:300px"], .content.view [style*="width:320px"],
+  .content.view [style*="width:360px"], .content.view [style*="width:400px"] { max-width: 100% !important; }
+  .modal { max-width: 100vw !important; }
+}
+</style>
 </head>
 <body>
 
@@ -18276,9 +18335,12 @@ function smpCalcular() {
     <div class="login-lock-icon">🔐</div>
     <div class="login-logo">Caja de Ahorro 2026</div>
     <div class="login-sub" id="login-sub-msg">Ingresa tus credenciales para continuar</div>
-    <form onsubmit="intentarLogin(event)" autocomplete="off">
-      <input type="text" id="login-usuario" placeholder="Usuario" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false">
-      <input type="password" id="login-pass" placeholder="Contraseña" autocomplete="new-password">
+    <form onsubmit="intentarLogin(event)" autocomplete="on">
+      <input type="text" id="login-usuario" name="username" placeholder="Usuario" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false">
+      <input type="password" id="login-pass" name="password" placeholder="Contraseña" autocomplete="current-password">
+      <label style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:500;color:var(--texto2);margin:4px 0 12px;cursor:pointer;letter-spacing:0;">
+        <input type="checkbox" id="login-recordar" checked style="width:18px;height:18px;margin:0;flex:0 0 auto;"> Mantener sesión iniciada en este dispositivo
+      </label>
       <div class="login-error" id="login-error">Usuario o contraseña incorrectos</div>
       <button type="submit" class="login-btn">Entrar</button>
     </form>
@@ -18326,7 +18388,17 @@ function smpCalcular() {
     var c = getCredenciales();
     return c && c.u === u.trim().toLowerCase() && c.p === hashSimple(p);
   }
+  // Sesión recordada en este dispositivo (sobrevive a cerrar la app)
+  function getRecordado() {
+    try { var r = JSON.parse(localStorage.getItem('caja_recordar') || 'null'); var c = getCredenciales();
+      return !!(r && c && r.u === c.u && r.p === c.p); } catch(e) { return false; }
+  }
+  function setRecordado(on) {
+    try { if(on) { var c = getCredenciales(); localStorage.setItem('caja_recordar', JSON.stringify({u:c.u, p:c.p, ts:Date.now()})); }
+          else localStorage.removeItem('caja_recordar'); } catch(e) {}
+  }
   function estaDesbloqueado() {
+    if(getRecordado()) return true;
     var s = sessionStorage.getItem('caja_sesion');
     if(!s) return false;
     try { var d = JSON.parse(s); return d.ok && (Date.now() - d.ts) < CAJA_INACTIVIDAD_MIN * 60 * 1000; } catch(e) { return false; }
@@ -18358,19 +18430,25 @@ function smpCalcular() {
     var u = (document.getElementById('login-usuario').value||'').trim();
     var p = document.getElementById('login-pass').value;
     var err = document.getElementById('login-error');
-    if(verificar(u, p)) { err.style.display = 'none'; desbloquear(); }
+    if(verificar(u, p)) {
+      err.style.display = 'none';
+      var rec = document.getElementById('login-recordar');
+      setRecordado(!!(rec && rec.checked));
+      desbloquear();
+    }
     else { err.style.display = 'block'; document.getElementById('login-pass').value = ''; document.getElementById('login-pass').focus(); }
   };
   function resetInactividad() { if(_loginTimer) clearTimeout(_loginTimer); _loginTimer = null; }
   function iniciarTimerInactividad() {
     resetInactividad();
+    if(getRecordado()) return; // dispositivo de confianza: sin bloqueo por inactividad
     _loginTimer = setTimeout(function() {
       if(!_loginActivo) bloquear('Sesión cerrada por inactividad (' + CAJA_INACTIVIDAD_MIN + ' min)');
     }, CAJA_INACTIVIDAD_MIN * 60 * 1000);
   }
   document.addEventListener('click', function() { if(!_loginActivo) { marcarSesion(); iniciarTimerInactividad(); } });
   document.addEventListener('keydown', function() { if(!_loginActivo) { marcarSesion(); iniciarTimerInactividad(); } });
-  window.cerrarSesionCaja = function() { sessionStorage.removeItem('caja_sesion'); bloquear('Sesión cerrada.'); };
+  window.cerrarSesionCaja = function() { setRecordado(false); sessionStorage.removeItem('caja_sesion'); bloquear('Sesión cerrada.'); };
   window.cambiarPasswordCaja = function() {
     var u = prompt('Nuevo usuario:'); if(!u||!u.trim()) return;
     var p1 = prompt('Nueva contraseña:'); if(!p1) return;
@@ -18396,6 +18474,100 @@ function smpCalcular() {
     if(info) info.textContent = 'Bloqueo automático tras ' + CAJA_INACTIVIDAD_MIN + ' min de inactividad';
     if(estaDesbloqueado()) desbloquear(); else bloquear();
   });
+})();
+
+// ══════════════════════════════════════════════════
+// BOTÓN ATRÁS DEL CELULAR: cierra ventanas / regresa de pantalla en vez de salir
+// ══════════════════════════════════════════════════
+(function() {
+  var pila = [];            // pantallas visitadas
+  var desdeAtras = false;
+  var avisoSalir = 0;
+
+  function vistaActual() {
+    var v = document.querySelector('.view.active');
+    return v ? v.id.replace(/^view-/, '') : 'dashboard';
+  }
+  function ponerGuarda() {
+    if(!(history.state && history.state.cajaGuarda)) {
+      try { history.pushState({cajaGuarda: true}, ''); } catch(e) {}
+    }
+  }
+  // Registrar la pantalla anterior cada vez que se navega
+  if(typeof goto === 'function') {
+    var gotoPrevio = goto;
+    goto = function(v) {
+      var antes = vistaActual();
+      if(!desdeAtras && antes && antes !== v) { pila.push(antes); if(pila.length > 30) pila.shift(); }
+      gotoPrevio(v);
+      ponerGuarda();
+    };
+  }
+  function visible(el) {
+    if(!el || !el.isConnected) return false;
+    var cs = getComputedStyle(el);
+    return cs.display !== 'none' && cs.visibility !== 'hidden';
+  }
+  function zIdx(el) { var z = parseInt(getComputedStyle(el).zIndex); return isNaN(z) ? 0 : z; }
+  // Cierra la ventana que esté encima; regresa true si cerró algo
+  function cerrarLoDeArriba() {
+    var cand = [];
+    document.querySelectorAll('.modal-overlay.open, .recibo-overlay.open').forEach(function(el){ cand.push(el); });
+    Array.prototype.forEach.call(document.body.children, function(el) {
+      if(el.id === 'login-overlay' || el.id === 'sidebar-overlay') return;
+      if(el.classList.contains('modal-overlay') || el.classList.contains('recibo-overlay')) return;
+      if(!visible(el)) return;
+      var cs = getComputedStyle(el);
+      if(cs.position !== 'fixed') return;
+      var r = el.getBoundingClientRect();
+      if(r.width >= innerWidth * 0.9 && r.height >= innerHeight * 0.6) cand.push(el);
+    });
+    cand = cand.filter(visible);
+    if(cand.length) {
+      cand.sort(function(a,b){ return zIdx(a) - zIdx(b); });
+      var top = cand[cand.length - 1];
+      if(top.id === 'recibo-overlay' && typeof cerrarRecibo === 'function') cerrarRecibo();
+      else if(top.classList.contains('modal-overlay') || top.classList.contains('recibo-overlay')) top.classList.remove('open');
+      else top.remove();
+      return true;
+    }
+    var sb = document.querySelector('.sidebar');
+    if(sb && sb.classList.contains('abierto') && typeof cerrarSidebar === 'function') { cerrarSidebar(); return true; }
+    return false;
+  }
+  function aviso(txt) {
+    var t = document.getElementById('aviso-atras');
+    if(!t) {
+      t = document.createElement('div'); t.id = 'aviso-atras';
+      t.style.cssText = 'position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:rgba(20,20,16,.88);color:#fff;padding:10px 18px;border-radius:22px;font-size:13px;z-index:100000;pointer-events:none;transition:opacity .3s;';
+      document.body.appendChild(t);
+    }
+    t.textContent = txt; t.style.opacity = '1';
+    clearTimeout(t._h); t._h = setTimeout(function(){ t.style.opacity = '0'; }, 1800);
+  }
+  window.addEventListener('popstate', function() {
+    var login = document.getElementById('login-overlay');
+    if(login && login.classList.contains('visible')) { ponerGuarda(); return; }
+    if(cerrarLoDeArriba()) { ponerGuarda(); return; }
+    var actual = vistaActual();
+    if(actual !== 'dashboard') {
+      var prev = pila.pop();
+      while(prev === actual && pila.length) prev = pila.pop();
+      desdeAtras = true;
+      try { goto(prev && prev !== actual ? prev : 'dashboard'); } finally { desdeAtras = false; }
+      ponerGuarda();
+      return;
+    }
+    // En el Dashboard: el siguiente "atrás" sí sale de la app
+    avisoSalir = Date.now();
+    aviso('Presiona atrás otra vez para salir');
+  });
+  // La guarda se vuelve a poner con cada toque (Chrome exige un toque del usuario)
+  document.addEventListener('click', function() {
+    if(avisoSalir && Date.now() - avisoSalir < 2500) { avisoSalir = 0; }
+    ponerGuarda();
+  }, true);
+  window.addEventListener('load', function(){ setTimeout(ponerGuarda, 300); });
 })();
 
 // ══════════════════════════════════════════════════
