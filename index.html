@@ -5677,7 +5677,8 @@ window.addEventListener('unhandledrejection', function(e) {
 
     <div class="modal-actions">
       <button class="btn btn-secondary" onclick="cerrarModal('modal-editar-prestamo')">Cancelar</button>
-      <button class="btn btn-danger btn-sm" onclick="confirmarEliminarPrestamo()" style="margin-right:auto;">Eliminar</button>
+      <button class="btn btn-danger btn-sm" onclick="confirmarEliminarPrestamo()">Eliminar</button>
+      <button class="btn btn-secondary" onclick="reciboDesdeEditarPrestamo()" style="margin-right:auto;">🧾 Recibo</button>
       <button class="btn btn-primary" onclick="guardarEdicionPrestamo()">Guardar cambios</button>
     </div>
   </div>
@@ -9840,7 +9841,12 @@ function abrirEstadoCuenta(prestamoId) {
       concepto: m.notas || 'Abono a préstamo',
       abono: Math.abs(m.monto),
       saldo: saldoAcum,
-      cancelado: m.cancelado
+      cancelado: m.cancelado,
+      prId: (function(){
+        if(!m.prestamoOtorgado) return null;
+        var pr = todos.find(function(x){ return x.fecha === m.fecha && Math.abs((Number(x.capital||x.monto)||0) - Number(m.prestamoOtorgado)) < 0.01; });
+        return pr ? pr.id : null;
+      })()
     });
   });
 
@@ -9855,7 +9861,9 @@ function abrirEstadoCuenta(prestamoId) {
       return '<tr style="'+bg+(m.cancelado?'opacity:0.4;text-decoration:line-through;':'')+'">'
         +'<td style="padding:8px 12px;color:var(--texto2);font-size:11px;">'+(m.prev?'—':m.n)+'</td>'
         +'<td style="padding:8px 12px;font-size:12px;color:var(--texto2);white-space:nowrap;">'+m.fecha+'</td>'
-        +'<td style="padding:8px 12px;font-size:12px;">'+m.concepto+'</td>'
+        +'<td style="padding:8px 12px;font-size:12px;">'+m.concepto
+        +(m.prId ? ' <button class="btn btn-secondary btn-sm" style="padding:2px 8px;font-size:11px;margin-left:4px;" onclick="reciboDesdeEstadoCuenta('+m.prId+')">🧾 Recibo</button>' : '')
+        +'</td>'
         +'<td style="padding:8px 12px;text-align:right;font-family:DM Mono,monospace;font-size:13px;color:var(--verde);font-weight:700;">+$'+fmt(m.abono)+'</td>'
         +'<td style="padding:8px 12px;text-align:right;font-family:DM Mono,monospace;font-size:13px;'+saldoColor+'">'+(m.saldo===0?'✓ $0':'$'+fmt(m.saldo))+'</td>'
         +'</tr>';
@@ -10715,6 +10723,30 @@ function reciboPrestamoOtorgado(prestamoId, mostrar) {
   reciboPrestamoOtorgado._ultimoNuevo = esNuevo;
   if(mostrar !== false) verReciboAnterior(r.folio);
   return r;
+}
+
+// Botón 🧾 Recibo dentro de "Editar préstamo"
+function reciboDesdeEstadoCuenta(id) {
+  cerrarModal('modal-estado-cuenta');
+  var r = reciboPrestamoOtorgado(id, false);
+  if(!r) return;
+  if(reciboPrestamoOtorgado._ultimoNuevo) {
+    if(typeof guardarDatos === 'function') guardarDatos({render:false, firebase:true});
+    else if(typeof guardarEnLocal === 'function') guardarEnLocal();
+  }
+  setTimeout(function(){ verReciboAnterior(r.folio); }, 150);
+}
+function reciboDesdeEditarPrestamo() {
+  if(typeof _prEditandoId === 'undefined' || _prEditandoId == null) return;
+  var id = _prEditandoId;
+  cerrarModal('modal-editar-prestamo');
+  var r = reciboPrestamoOtorgado(id, false);
+  if(!r) return;
+  if(reciboPrestamoOtorgado._ultimoNuevo) {
+    if(typeof guardarDatos === 'function') guardarDatos({render:false, firebase:true});
+    else if(typeof guardarEnLocal === 'function') guardarEnLocal();
+  }
+  setTimeout(function(){ verReciboAnterior(r.folio); }, 150);
 }
 
 function enviarReciboWA(folio) {
@@ -17914,7 +17946,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261216-03')
+    navigator.serviceWorker.register('./sw.js?v=20261216-05')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
