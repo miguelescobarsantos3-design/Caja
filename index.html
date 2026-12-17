@@ -10590,6 +10590,12 @@ function verReciboAnterior(folio) {
   document.getElementById('recibo-socio-meta').textContent = _s
     ? 'Socio #' + String(_s.id).padStart(2,'0') + ' · ' + (_s.freq || '')
     : r.concepto;
+  if(r.tipo === 'prestamo_otorgado') {
+    // Solo nombre exacto: con el primer nombre se confundía con otro socio (p. ej. dos "VIANEY")
+    var _sx = DB.socios.find(function(x){ return String(x.nombre||'').trim().toUpperCase() === String(nombreLimpio||'').trim().toUpperCase(); });
+    document.getElementById('recibo-socio-meta').textContent = (_sx ? 'Socio #' + String(_sx.id).padStart(2,'0') + ' · ' : '')
+      + 'Préstamo #' + r.prestamoId;
+  }
 
   // Movimiento
   document.getElementById('recibo-mov-label').textContent = (r.tipo === 'pago_utilidad' && r.reinvFolio) ? 'Utilidad sumada a tu ahorro' : (movLabels[r.tipo] || 'Monto');
