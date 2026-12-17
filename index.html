@@ -10638,10 +10638,11 @@ function verReciboAnterior(folio) {
     r.tipo==='ahorro' ? 'var(--verde)' : r.tipo==='prestamo' ? 'var(--naranja)' : 'var(--amarillo)';
   document.getElementById('recibo-row-total-deuda').style.display = 'none';
   if(r.tipo === 'prestamo_otorgado') {
-    var _deuda = (r.deudaTotal != null) ? Number(r.deudaTotal) : deudaTotalDe(r.socio);
+    var _prD = (DB.prestamos||[]).find(function(x){ return Number(x.id) === Number(r.prestamoId); });
+    var _deuda = _prD ? deudaAlOtorgar(_prD) : ((r.deudaTotal != null) ? Number(r.deudaTotal) : deudaTotalDe(r.socio));
     var _rowD = document.getElementById('recibo-row-total-deuda');
     var _lblD = _rowD.querySelector('span');
-    if(_lblD && _lblD.id !== 'recibo-total-deuda') _lblD.textContent = 'Deuda total (todos sus préstamos)';
+    if(_lblD && _lblD.id !== 'recibo-total-deuda') _lblD.textContent = 'Deuda total al otorgarlo';
     document.getElementById('recibo-total-deuda').textContent = '$' + fmt(_deuda);
     _rowD.style.display = 'block';
   }
@@ -10714,6 +10715,27 @@ function deudaTotalDe(nombre) {
     return t + (Number(p.pendiente) || 0);
   }, 0) * 100) / 100;
 }
+// Deuda que tenía la persona justo al otorgarle ESTE préstamo (incluyéndolo).
+// = lo que debe hoy − préstamos que se le dieron después + abonos que hizo después.
+function deudaAlOtorgar(p) {
+  if(!p) return 0;
+  var n = String(p.nombre||'').trim().toUpperCase();
+  var f = String(p.fecha||'');
+  var hoy = 0, despues = 0, abonos = 0;
+  (DB.prestamos||[]).forEach(function(x){
+    if(String(x.nombre||'').trim().toUpperCase() !== n) return;
+    hoy += Number(x.pendiente) || 0;
+    var fx = String(x.fecha||'');
+    var esPosterior = f && fx && (fx > f || (fx === f && Number(x.id) > Number(p.id)));
+    if(esPosterior) despues += Number(x.total || x.montoTotal) || ((Number(x.capital||x.monto)||0) + (Number(x.interesTotal)||0));
+  });
+  (DB.movimientos||[]).forEach(function(m){
+    if(m.tipo !== 'prestamo' || m.cancelado || !(Number(m.monto) > 0)) return;
+    if(String(m.socio||'').replace(/^#\d+\s+/, '').trim().toUpperCase() !== n) return;
+    if(f && String(m.fecha||'') > f) abonos += Number(m.monto) || 0;
+  });
+  return Math.max(0, Math.round((hoy - despues + abonos) * 100) / 100);
+}
 // Crea (si no existe) y opcionalmente muestra el recibo de un préstamo otorgado.
 // No mueve saldos, cuentas ni utilidades: solo deja el comprobante.
 function reciboPrestamoOtorgado(prestamoId, mostrar) {
@@ -10735,7 +10757,7 @@ function reciboPrestamoOtorgado(prestamoId, mostrar) {
       notas: p.notas || '', estado: 'vigente',
       fechaEmision: fechaLocal(), motivoCancelacion: '',
       prestamoId: p.id, interes: interes, pagos: p.pagos || null, freq: p.freq || '',
-      deudaTotal: deudaTotalDe(p.nombre)
+      deudaTotal: deudaAlOtorgar(p)
     };
     DB.recibos.unshift(r);
     esNuevo = true;
@@ -17966,7 +17988,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261216-06')
+    navigator.serviceWorker.register('./sw.js?v=20261216-07')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
