@@ -8377,6 +8377,9 @@ function cerrarRecibo() {
   if(_lb && _lb.id !== 'recibo-saldo-ant') _lb.textContent = 'Saldo antes del abono';
   var _va = document.getElementById('recibo-saldo-ant');
   if(_va) _va.style.textDecoration = 'line-through';
+  var _rd = document.getElementById('recibo-row-total-deuda');
+  var _ld = _rd ? _rd.querySelector('span') : null;
+  if(_ld && _ld.id !== 'recibo-total-deuda') _ld.textContent = 'Total a liquidar';
 }
 
 // Turnos que un participante debe pagar: todos los festejados menos su propio cumpleaños
@@ -10634,6 +10637,14 @@ function verReciboAnterior(folio) {
   saldoEl.style.color = r.estado==='cancelado' ? 'var(--gris3)' :
     r.tipo==='ahorro' ? 'var(--verde)' : r.tipo==='prestamo' ? 'var(--naranja)' : 'var(--amarillo)';
   document.getElementById('recibo-row-total-deuda').style.display = 'none';
+  if(r.tipo === 'prestamo_otorgado') {
+    var _deuda = (r.deudaTotal != null) ? Number(r.deudaTotal) : deudaTotalDe(r.socio);
+    var _rowD = document.getElementById('recibo-row-total-deuda');
+    var _lblD = _rowD.querySelector('span');
+    if(_lblD && _lblD.id !== 'recibo-total-deuda') _lblD.textContent = 'Deuda total (todos sus préstamos)';
+    document.getElementById('recibo-total-deuda').textContent = '$' + fmt(_deuda);
+    _rowD.style.display = 'block';
+  }
   // Pago de utilidades: no mostrar el total disponible de la Caja al ahorrador
   saldoEl.parentElement.style.display = (r.tipo==='pago_utilidad') ? 'none' : '';
   // ...pero si la utilidad se sumó a su ahorro, mostrar su ahorro actualizado
@@ -10695,6 +10706,14 @@ function conceptoPrestamoOtorgado(p) {
     + (interes > 0 ? ' · Interés $' + fmt(interes) : '')
     + (plazo ? ' · ' + plazo : '');
 }
+// Suma lo pendiente de todos los préstamos activos de una persona
+function deudaTotalDe(nombre) {
+  var n = String(nombre||'').replace(/^#\d+\s+/, '').trim().toUpperCase();
+  return Math.round((DB.prestamos||[]).reduce(function(t, p){
+    if(String(p.nombre||'').trim().toUpperCase() !== n || p.estado === 'liquidado') return t;
+    return t + (Number(p.pendiente) || 0);
+  }, 0) * 100) / 100;
+}
 // Crea (si no existe) y opcionalmente muestra el recibo de un préstamo otorgado.
 // No mueve saldos, cuentas ni utilidades: solo deja el comprobante.
 function reciboPrestamoOtorgado(prestamoId, mostrar) {
@@ -10715,7 +10734,8 @@ function reciboPrestamoOtorgado(prestamoId, mostrar) {
       saldo: Math.round((capital + interes) * 100) / 100,
       notas: p.notas || '', estado: 'vigente',
       fechaEmision: fechaLocal(), motivoCancelacion: '',
-      prestamoId: p.id, interes: interes, pagos: p.pagos || null, freq: p.freq || ''
+      prestamoId: p.id, interes: interes, pagos: p.pagos || null, freq: p.freq || '',
+      deudaTotal: deudaTotalDe(p.nombre)
     };
     DB.recibos.unshift(r);
     esNuevo = true;
@@ -17946,7 +17966,7 @@ window.guardarConfigT1000 = function() {
 <script>
 if('serviceWorker' in navigator) {
   window.addEventListener('load', function() {
-    navigator.serviceWorker.register('./sw.js?v=20261216-05')
+    navigator.serviceWorker.register('./sw.js?v=20261216-06')
       .then(function(r){
         console.log('✅ PWA Service Worker registrado:', r.scope);
         try { r.update(); } catch(e) {}
