@@ -17770,7 +17770,13 @@ window.guardarConfigT1000 = function() {
     var disp = disponible();
     if(disp <= 0.009) { alert('No hay utilidades disponibles para pagar.\n\nCobrado: ' + dinero(totalCobrado()) + '\nPagado: ' + dinero(totalPagado())); return; }
 
-    var socios = (DB.socios || []).filter(function(s){ return s.activo !== false && s.categoria !== 'ESP'; })
+    // MES AHORRO y CATANO son ahorros propios: siempre pueden recibir utilidad aunque estén como especiales
+    var _siemprePU = ['MES AHORRO','CATANO'];
+    var socios = (DB.socios || []).filter(function(s){
+        var _n = String(s.nombre||'').trim().toUpperCase().replace(/\s+/g,' ');
+        if(_siemprePU.indexOf(_n) !== -1) return true;
+        return s.activo !== false && s.categoria !== 'ESP';
+      })
       .map(function(s){ return s.nombre; }).sort(function(a,b){ return a.localeCompare(b,'es'); });
     var cuentas = (typeof CUENTAS !== 'undefined') ? Object.keys(CUENTAS) : [];
     var optCtas = cuentas.map(function(k){
@@ -19344,6 +19350,8 @@ function _actualizarTablaPreview() {
 
   function esExcluido(s){
     var n = norm(s.nombre);
+    // MES AHORRO y CATANO son ahorros propios: entran al reparto aunque estén como especiales
+    if(n === 'MES AHORRO' || n === 'CATANO') return false;
     return s.categoria === 'ESP' || s.activo === false || EXCLUIR.indexOf(n) !== -1 || n.indexOf('TANDA') !== -1;
   }
 
