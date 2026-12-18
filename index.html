@@ -1,4 +1,48 @@
 <html lang="es"><head>
+  <!-- 🪟 VENTANA ÚNICA: si la Caja ya está abierta en otra ventana o pestaña de esta PC,
+       esta copia queda bloqueada (no guarda en local ni en la nube). -->
+  <script>
+  (function(){
+    var NOMBRE = 'caja-ventana-unica';
+    window.__cajaDuplicada = false;
+    function pintar(motivo){
+      window.__cajaDuplicada = true;
+      function crear(){
+        if(document.getElementById('caja-dup-overlay')) return;
+        var d = document.createElement('div');
+        d.id = 'caja-dup-overlay';
+        d.style.cssText = 'position:fixed;inset:0;z-index:2147483647;background:rgba(15,23,42,.92);display:flex;align-items:center;justify-content:center;font-family:system-ui,Segoe UI,sans-serif;';
+        var txt = motivo === 'robada'
+          ? 'Abriste la Caja en otra ventana, así que esta se desactivó para no borrar datos de la nube.'
+          : 'La Caja ya está abierta en otra ventana o pestaña de esta PC. Esta copia está bloqueada para no borrar datos de la nube.';
+        d.innerHTML = '<div style="background:#fff;max-width:480px;margin:20px;padding:28px;border-radius:16px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4)">'
+          + '<div style="font-size:40px">🪟</div>'
+          + '<h2 style="margin:8px 0 12px;color:#b71c1c;font-size:20px">Caja abierta dos veces</h2>'
+          + '<p style="color:#333;font-size:15px;line-height:1.5;margin:0 0 18px">' + txt + '</p>'
+          + '<p style="color:#555;font-size:14px;margin:0 0 20px"><b>Cierra esta ventana</b> y trabaja en la otra.</p>'
+          + '<button id="caja-dup-usar" style="background:#1a7a5e;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:15px;font-weight:600;cursor:pointer">Usar esta ventana (cargar de la nube)</button>'
+          + '<p style="color:#888;font-size:12px;margin:12px 0 0">Ese botón desactiva la otra ventana y recarga esta con lo que hay en la nube.</p>'
+          + '</div>';
+        document.body.appendChild(d);
+        document.getElementById('caja-dup-usar').onclick = function(){
+          this.disabled = true; this.textContent = 'Cargando…';
+          navigator.locks.request(NOMBRE, {steal:true}, function(){
+            location.reload();
+            return new Promise(function(){});
+          }).catch(function(){ location.reload(); });
+        };
+      }
+      if(document.body) crear(); else document.addEventListener('DOMContentLoaded', crear);
+    }
+    try {
+      if(!(navigator.locks && navigator.locks.request)) return;
+      navigator.locks.request(NOMBRE, {ifAvailable:true}, function(lock){
+        if(!lock) { pintar('otra'); return; }
+        return new Promise(function(){}); // se conserva mientras la ventana esté abierta
+      }).catch(function(e){ pintar('robada'); });
+    } catch(e) { console.warn('ventana única:', e); }
+  })();
+  </script>
   <!-- Firebase SDK — debe cargar PRIMERO antes de cualquier script de la app -->
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
@@ -1360,6 +1404,7 @@ function cajaVerificarHWM(datos) {
 // ────────────────────────────────────────────────────────────────────────────
 
 function cajaGuardarSnapshotLocal(datos) {
+  if(window.__cajaDuplicada) return;
   try {
     var ts = Number(datos && datos.ts ? datos.ts : Date.now());
     var json = JSON.stringify(Object.assign({}, datos || {}, {v:3, ts: ts}));
@@ -1592,6 +1637,10 @@ async function cajaCompletarDatos(datos, desdeServidor) {
 }
 
 async function guardarEnFirebase() {
+  // 🪟 Ventana duplicada: esta copia no puede subir nada a la nube.
+  if(window.__cajaDuplicada) {
+    return _falloFB('VENTANA_DUPLICADA', 'La Caja está abierta en otra ventana de esta PC. Esta copia no guarda.');
+  }
   if(!_fbConectado || !_fbDb) {
     return _falloFB('SIN_CONEXION', 'Firestore no inicializado o sin internet');
   }
@@ -12813,6 +12862,7 @@ const LS_KEY = 'caja_ahorro_2026';
 const LS_BACKUP_KEY = 'caja_ahorro_2026_backup_total';
 
 function guardarEnLocal() {
+  if(window.__cajaDuplicada) { console.warn('🪟 Ventana duplicada: no se guarda en local.'); return false; }
   try {
     asegurarCuentasEspeciales();
     if(typeof sincronizarSocioCumpleanosConFondo === 'function') sincronizarSocioCumpleanosConFondo();
