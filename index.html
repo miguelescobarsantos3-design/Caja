@@ -4390,6 +4390,23 @@ window.addEventListener('unhandledrejection', function(e) {
             </button>
           </div>
         </div>
+        <div class="card" id="card-cambio-cuentas">
+          <div class="card-header"><div class="card-title">🔁 Cambio entre cuentas</div></div>
+          <div style="padding:4px 24px 20px;display:flex;flex-direction:column;gap:12px;">
+            <div style="font-size:12px;color:var(--texto2);line-height:1.5;">Cuando cambias efectivo por transferencia o al revés. Solo mueve dinero de una cuenta a otra: <b>no toca socios, ahorros ni préstamos</b>.</div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div class="form-group" style="margin:0;"><label>Sale de</label><select id="cc-de"></select></div>
+              <div class="form-group" style="margin:0;"><label>Entra a</label><select id="cc-a"></select></div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+              <div class="form-group" style="margin:0;"><label>Monto ($)</label><input type="number" id="cc-monto" placeholder="0.00" step="0.01" min="0"></div>
+              <div class="form-group" style="margin:0;"><label>Fecha</label><input type="date" id="cc-fecha"></div>
+            </div>
+            <div class="form-group" style="margin:0;"><label>Nota (opcional)</label><input type="text" id="cc-nota" placeholder="Ej. Le di efectivo a Juan, me transfirió"></div>
+            <button class="btn btn-primary" style="justify-content:center;" onclick="registrarCambioCuentas()">Registrar cambio</button>
+            <div id="cc-lista"></div>
+          </div>
+        </div>
       </div>
 
     </div>
@@ -6622,10 +6639,10 @@ function renderDashboard() {
     <div class="tl-item">
       <div class="tl-dot ${m.tipo}"></div>
       <div class="tl-info">
-        <div class="tl-title">${(() => { const _s = DB.socios.find(x=>x.nombre===m.socio||m.socio.includes(x.nombre)); return _s ? '<span class="mono text-sm" style="color:var(--texto2);margin-right:6px;">#'+String(_s.id).padStart(2,'0')+'</span>'+m.socio : m.socio; })()}</div>
+        <div class="tl-title">${(() => { const _s = DB.socios.find(x=>x.nombre===m.socio||m.socio.includes(x.nombre)); return _s ? '<span class="mono text-sm" style="color:var(--texto2);margin-right:6px;">#'+String(_s.id).padStart(2,'0')+'</span>'+m.socio : (m.socio || m.notas || ''); })()}</div>
         <div class="tl-sub">${labelTipo(m.tipo)} · ${m.fecha}</div>
       </div>
-      <div class="tl-amount ${'retiro'===m.tipo?'negativo':'positivo'}">${'retiro'===m.tipo?'-':'+'}\$${fmt(Math.abs(m.monto))}</div>
+      <div class="tl-amount ${('retiro'===m.tipo||(m.tipo==='cambio_cuenta'&&Number(m.monto)<0))?'negativo':'positivo'}">${('retiro'===m.tipo||(m.tipo==='cambio_cuenta'&&Number(m.monto)<0))?'-':'+'}\$${fmt(Math.abs(m.monto))}</div>
     </div>`).join('');
 
   // Alertas
@@ -7286,8 +7303,9 @@ function renderHistorial(filtro) {
     const reciboBtn = recibo
       ? '<button onclick="verReciboAnterior(\'' + recibo.folio + '\')" style="background:none;border:1px solid var(--verde);color:var(--verde);padding:2px 8px;border-radius:6px;font-size:11px;cursor:pointer;margin-left:6px;">📄 #'+recibo.folio+'</button>'
       : '';
-    const signo = m.tipo==='retiro' ? '-' : '+';
-    const clase = m.tipo==='retiro' ? 'negativo' : 'positivo';
+    const _neg = m.tipo==='retiro' || (m.tipo==='cambio_cuenta' && Number(m.monto) < 0);
+    const signo = _neg ? '-' : '+';
+    const clase = _neg ? 'negativo' : 'positivo';
     return '<div class="tl-item">' +
       '<div class="tl-dot '+m.tipo+'"></div>' +
       '<div class="tl-info" style="flex:1;">' +
@@ -8971,6 +8989,7 @@ function fmt(n) {
   return parts[0] + '.' + parts[1];
 }
 function labelTipo(t) {
+  if(t==='cambio_cuenta') return 'Cambio entre cuentas';
   return t==='ahorro'?'Ahorro':t==='prestamo'?'Préstamo':'Tanda';
 }
 
@@ -9012,6 +9031,7 @@ function eliminarCuenta(key) {
 }
 
 function renderCuentas() {
+  try { renderCambiosCuentas(); } catch(e) { console.warn('cambio cuentas:', e.message); }
   const totalCuentas = Object.values(CUENTAS).reduce((s, c) => s + c.saldo, 0);
 
   // Calcular ahorros DINÁMICAMENTE desde DB.socios
@@ -9202,6 +9222,94 @@ function actualizarSaldoCuenta(cuentaKey, delta) {
     console.warn('No se pudo actualizar saldo de cuenta:', e.message);
     return false;
   }
+}
+
+// ─── Cambio entre cuentas ────────────────────────────────────────
+// Mueve dinero de una cuenta a otra (efectivo ↔ banco). No toca socios,
+// ahorros, préstamos ni utilidades. Se guarda como 2 movimientos
+// tipo 'cambio_cuenta' (uno sale, otro entra) unidos por cambioId.
+function _ccNombreCuenta(k) {
+  var c = (typeof CUENTAS !== 'undefined' && CUENTAS[k]) || null;
+  return c ? (c.nombre || c.label || k) : k;
+}
+function renderCambiosCuentas() {
+  var de = document.getElementById('cc-de'), a = document.getElementById('cc-a');
+  if(!de || !a || typeof CUENTAS === 'undefined') return;
+  var vDe = de.value || 'efectivo', vA = a.value || 'bbva';
+  var ops = Object.keys(CUENTAS).map(function(k){
+    return '<option value="'+k+'">'+esc(_ccNombreCuenta(k))+' — $'+fmt(Number(CUENTAS[k].saldo)||0)+'</option>';
+  }).join('');
+  de.innerHTML = ops; a.innerHTML = ops;
+  if(CUENTAS[vDe]) de.value = vDe;
+  if(CUENTAS[vA]) a.value = vA;
+  var f = document.getElementById('cc-fecha');
+  if(f && !f.value) f.value = fechaLocal();
+  var lista = document.getElementById('cc-lista');
+  if(!lista) return;
+  var vistos = {}, filas = [];
+  (DB.movimientos || []).forEach(function(m){
+    if(!m || m.tipo !== 'cambio_cuenta' || !m.cambioId || vistos[m.cambioId]) return;
+    vistos[m.cambioId] = true;
+    var legs = DB.movimientos.filter(function(x){ return x && x.tipo === 'cambio_cuenta' && x.cambioId === m.cambioId; });
+    var sale = legs.find(function(x){ return Number(x.monto) < 0; }) || {};
+    var entra = legs.find(function(x){ return Number(x.monto) > 0; }) || {};
+    filas.push({ id: m.cambioId, fecha: m.fecha, monto: Math.abs(Number(entra.monto || sale.monto) || 0),
+      de: sale.cuenta, a: entra.cuenta, nota: m.notaCambio || '', cancelado: !!m.cancelado });
+  });
+  if(!filas.length) { lista.innerHTML = ''; return; }
+  lista.innerHTML = '<div style="font-size:12px;font-weight:700;color:var(--texto2);margin:6px 0 4px;">Últimos cambios</div>'
+    + filas.slice(0, 8).map(function(r){
+      return '<div style="display:flex;align-items:center;gap:8px;padding:7px 0;border-top:1px solid var(--gris2);font-size:12px;'+(r.cancelado?'opacity:.5;text-decoration:line-through;':'')+'">'
+        + '<div style="flex:1;"><b>$'+fmt(r.monto)+'</b> · '+esc(_ccNombreCuenta(r.de))+' → '+esc(_ccNombreCuenta(r.a))
+        + '<div style="color:var(--texto2);font-size:11px;">'+esc(r.fecha||'')+(r.nota?' · '+esc(r.nota):'')+'</div></div>'
+        + (r.cancelado ? '<span style="font-size:11px;color:#999;">cancelado</span>'
+           : '<button onclick="cancelarCambioCuentas(\''+r.id+'\')" style="background:none;border:1px solid var(--rojo);color:var(--rojo);border-radius:6px;padding:2px 8px;font-size:11px;cursor:pointer;">Cancelar</button>')
+        + '</div>';
+    }).join('');
+}
+function _ccGuardarYPintar() {
+  try { guardarEnLocal(); } catch(e) { console.warn('No se pudo guardar en local:', e.message); }
+  try { guardarEnFirebase(); } catch(e) { console.warn('No se pudo guardar en nube:', e.message); }
+  try { renderDashboard(); } catch(e) {}
+  try { renderCuentas(); } catch(e) {}
+  try { if(document.getElementById('view-historial') && document.getElementById('view-historial').classList.contains('active')) renderHistorial(); } catch(e) {}
+}
+function registrarCambioCuentas() {
+  var de = document.getElementById('cc-de').value;
+  var a = document.getElementById('cc-a').value;
+  var monto = Math.round((parseFloat(document.getElementById('cc-monto').value) || 0) * 100) / 100;
+  var fecha = document.getElementById('cc-fecha').value || fechaLocal();
+  var nota = (document.getElementById('cc-nota').value || '').trim();
+  if(!CUENTAS[de] || !CUENTAS[a]) { alert('Elige las dos cuentas.'); return; }
+  if(de === a) { alert('La cuenta de salida y la de entrada deben ser distintas.'); return; }
+  if(!(monto > 0)) { alert('Escribe un monto mayor a cero.'); return; }
+  var saldoDe = Number(CUENTAS[de].saldo) || 0;
+  var aviso = saldoDe < monto ? '\n\n⚠️ ' + _ccNombreCuenta(de) + ' solo tiene $' + fmt(saldoDe) + ' y quedaría en negativo.' : '';
+  if(!confirm('¿Registrar cambio de $' + fmt(monto) + '?\n\nSale de: ' + _ccNombreCuenta(de) + '\nEntra a: ' + _ccNombreCuenta(a)
+    + '\n\nNo mueve socios, ahorros ni préstamos.' + aviso)) return;
+  var id = 'cc' + Date.now();
+  var txt = 'Cambio ' + _ccNombreCuenta(de) + ' → ' + _ccNombreCuenta(a) + (nota ? ' · ' + nota : '');
+  if(!Array.isArray(DB.movimientos)) DB.movimientos = [];
+  DB.movimientos.unshift(
+    { tipo:'cambio_cuenta', socio:'', cuenta:a,  monto: monto,  fecha:fecha, notas: txt, notaCambio: nota, cambioId:id },
+    { tipo:'cambio_cuenta', socio:'', cuenta:de, monto: -monto, fecha:fecha, notas: txt, notaCambio: nota, cambioId:id }
+  );
+  actualizarSaldoCuenta(de, -monto);
+  actualizarSaldoCuenta(a, monto);
+  document.getElementById('cc-monto').value = '';
+  document.getElementById('cc-nota').value = '';
+  _ccGuardarYPintar();
+}
+function cancelarCambioCuentas(id) {
+  var legs = (DB.movimientos || []).filter(function(m){ return m && m.tipo === 'cambio_cuenta' && m.cambioId === id && !m.cancelado; });
+  if(!legs.length) return;
+  var monto = Math.abs(Number(legs[0].monto) || 0);
+  if(!confirm('¿Cancelar este cambio de $' + fmt(monto) + '?\n\nSe regresa el dinero a la cuenta de donde salió.')) return;
+  legs.forEach(function(m){
+    actualizarSaldoCuenta(m.cuenta, -(Number(m.monto) || 0));
+    m.cancelado = true;
+  });
+  _ccGuardarYPintar();
 }
 
 function opcionesCuentasCajaHTML() {
