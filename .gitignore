@@ -1,0 +1,14 @@
+# Archivos temporales LibreOffice
+.~lock.*#
+
+# Archivos temporales Windows
+Thumbs.db
+desktop.ini
+
+# Archivos temporales Mac
+.DS_Store
+
+# No publicar: copias con datos de socios
+Claude outputs/
+*.xlsx
+caja-respaldo*.json
